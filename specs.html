@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Google Ads image sizes, and why Editor posted zero ads</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%230b0e13'/><rect x='16' y='30' width='68' height='36' rx='4' fill='%234f8cff'/><rect x='16' y='72' width='30' height='12' rx='3' fill='%2352e0b0'/></svg>">
+<style>
+:root{
+  --bg:#0a0c11; --surface:#11151d; --surface2:#161b25; --line:#242c3a; --line2:#323d4f;
+  --ink:#eaf0f8; --mut:#9aa8bd; --mut2:#8290a6;
+  --accent:#4f8cff; --accent-ink:#08101f; --ok:#52e0b0; --warn:#ffc453; --bad:#ff8071;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.62 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.015em}
+a{color:var(--accent)}
+code,.m{font-family:var(--mono)}
+header{display:flex;align-items:center;gap:22px;padding:14px 30px;background:var(--surface);
+  border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:19px}
+header .sp{flex:1}
+.tool{min-height:40px;display:inline-flex;align-items:center;padding:0 16px;border-radius:9px;
+  background:var(--accent);color:var(--accent-ink);font-weight:650;font-size:14px;text-decoration:none}
+.tool:hover{filter:brightness(1.08)}
+
+.wrap{padding:30px 30px 90px}
+section{margin-bottom:38px}
+section>h2{font-size:22px;margin-bottom:6px}
+section>h2 .num{font-family:var(--mono);color:var(--accent);font-size:15px;margin-right:10px}
+section>.lede{color:var(--mut);font-size:15px;margin:0 0 18px;max-width:88ch}
+h3{font-size:15px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:92ch}
+.mutp{color:var(--mut)}
+
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:18px;align-items:start}
+.cols.wide{grid-template-columns:repeat(auto-fit,minmax(560px,1fr))}
+.card.full{margin-top:18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.card h3{margin-top:0}
+.card.bad{border-left:3px solid var(--bad)}
+.card.ok{border-left:3px solid var(--ok)}
+.card.warn{border-left:3px solid var(--warn)}
+
+table{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 6px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut2);
+  font-weight:600;padding:0 12px 8px 0;border-bottom:1px solid var(--line2);white-space:nowrap}
+td{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{font-family:var(--mono);color:var(--ink);white-space:nowrap}
+td.s{font-family:var(--mono);color:var(--mut);white-space:nowrap;font-size:13px}
+tr.opt td{color:var(--mut)}
+.pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:.05em}
+.pill.req{background:rgba(82,224,176,.16);color:var(--ok)}
+.pill.no{background:rgba(154,168,189,.14);color:var(--mut)}
+.tblwrap{overflow-x:auto}
+
+blockquote{margin:10px 0;padding:11px 16px;background:var(--surface2);border-left:3px solid var(--line2);
+  border-radius:0 8px 8px 0;color:var(--ink);font-size:14.5px}
+blockquote cite{display:block;margin-top:6px;font-style:normal;font-size:12.5px;color:var(--mut2)}
+ul{margin:0 0 12px;padding-left:22px}
+li{margin-bottom:7px;max-width:92ch}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px;margin:10px 0}
+.kv dt{color:var(--mut2);font-family:var(--mono);font-size:13px;white-space:nowrap}
+.kv dd{margin:0}
+.strike{color:var(--bad);text-decoration:line-through;text-decoration-thickness:1px}
+.fix{color:var(--ok)}
+pre{background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:14px 16px;
+  overflow-x:auto;font-size:13.5px;line-height:1.6;color:var(--ink);margin:0 0 12px}
+footer{border-top:1px solid var(--line);padding:20px 30px 40px;color:var(--mut2);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Google Ads image sizes</h1>
+  <span class="mutp" style="font-size:13px">and why Editor posted a campaign, an ad group, and zero ads</span>
+  <div class="sp"></div>
+  <a class="tool" href="index.html">Open the resizer &rarr;</a>
+</header>
+
+<div class="wrap">
+
+<section>
+  <h2><span class="num">01</span>What actually happened</h2>
+  <p class="lede">Both messages in your screenshot are the same fault, and it is a shape problem, not a quality problem.</p>
+  <div class="cols">
+    <div class="card bad">
+      <h3>The file Editor refused</h3>
+      <dl class="kv">
+        <dt>name</dt><dd>referrer-analysis.png</dd>
+        <dt>size</dt><dd class="m">1122 × 1402 px, 1.0 MB</dd>
+        <dt>ratio</dt><dd class="m">0.800 : 1 — that is exactly <b>4:5 portrait</b></dd>
+        <dt>slot</dt><dd>you put it in a <b>Responsive Display Ad</b></dd>
+      </dl>
+      <p style="margin-bottom:0">A responsive display ad takes two image shapes: <b>1.91:1</b> and <b>1:1</b>. It has
+      <b>no portrait slot at all</b>. So Editor answered <i>“Invalid Image. To post, use a different image.”</i>,
+      and the yellow <i>“your image dimensions appear to violate…”</i> line is the same complaint
+      worded as a warning. The image asset is a required part of the ad, so the ad could not post.
+      The campaign and the ad group had nothing wrong with them, so they went up on their own — which is
+      why you ended up with a campaign, an ad group, and no ads inside it.</p>
+    </div>
+    <div class="card ok">
+      <h3>The part worth knowing</h3>
+      <p>1122 × 1402 is not a broken file. It is a <b>textbook 4:5 vertical asset</b> and it is well over
+      the 480 × 600 minimum. That exact file would be accepted, untouched, as a vertical image in a
+      <b>Performance Max</b> or <b>Demand Gen</b> campaign.</p>
+      <p style="margin-bottom:0">It is only invalid because of the ad type you chose. So there are two
+      ways forward, and both are one step: re-shape the image to 1.91:1 and 1:1 for the display ad, or
+      keep the shape and run it where a vertical asset exists.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">02</span>The exact sizes</h2>
+  <p class="lede">Straight off Google's own spec pages, on 20 August 2026. Every number below is quoted, not remembered.</p>
+
+  <div class="cols wide">
+    <div class="card">
+      <h3>Responsive Display Ad</h3>
+      <div class="tblwrap"><table>
+        <thead><tr><th>Asset</th><th>Ratio</th><th>Recommended</th><th>Minimum</th><th>How many</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>Horizontal image</td><td class="s">1.91:1</td><td class="n">1200 × 628</td><td class="s">600 × 314</td><td class="s">1–15, rec 5</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr><td>Square image</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">300 × 300</td><td class="s">1–15, rec 5</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr class="opt"><td>Square logo</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">128 × 128</td><td class="s">1–5, rec 1</td><td><span class="pill no">optional</span></td></tr>
+          <tr class="opt"><td>Horizontal logo</td><td class="s">4:1</td><td class="n">1200 × 300</td><td class="s">512 × 128</td><td class="s">1–5, rec 1</td><td><span class="pill no">optional</span></td></tr>
+        </tbody>
+      </table></div>
+      <p class="mutp" style="font-size:13px;margin-bottom:0">There is no third image shape. <a href="https://support.google.com/google-ads/answer/17090561?hl=en">Spec page</a> · <a href="https://support.google.com/google-ads/answer/7005917?hl=en">create page</a></p>
+    </div>
+
+    <div class="card">
+      <h3>Performance Max</h3>
+      <div class="tblwrap"><table>
+        <thead><tr><th>Asset</th><th>Ratio</th><th>Recommended</th><th>Minimum</th><th>How many</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>Horizontal image</td><td class="s">1.91:1</td><td class="n">1200 × 628</td><td class="s">600 × 314</td><td class="s">4+, up to 20</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr><td>Square image</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">300 × 300</td><td class="s">4+, up to 20</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr class="opt"><td>Vertical image</td><td class="s">4:5</td><td class="n">960 × 1200</td><td class="s">480 × 600</td><td class="s">2+, up to 20</td><td><span class="pill no">optional</span></td></tr>
+          <tr><td>Square logo</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">128 × 128</td><td class="s">1, up to 5</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr class="opt"><td>Horizontal logo</td><td class="s">4:1</td><td class="n">1200 × 300</td><td class="s">512 × 128</td><td class="s">1, up to 5</td><td><span class="pill no">optional</span></td></tr>
+        </tbody>
+      </table></div>
+      <p class="mutp" style="font-size:13px;margin-bottom:0"><a href="https://support.google.com/google-ads/answer/17091269?hl=en">Spec page</a></p>
+    </div>
+
+    <div class="card">
+      <h3>Demand Gen</h3>
+      <div class="tblwrap"><table>
+        <thead><tr><th>Asset</th><th>Ratio</th><th>Recommended</th><th>Minimum</th><th>How many</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>Horizontal image</td><td class="s">1.91:1</td><td class="n">1200 × 628</td><td class="s">600 × 314</td><td class="s">1–20, rec 3</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr><td>Square image</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">300 × 300</td><td class="s">1–20, rec 3</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr class="opt"><td>Vertical image</td><td class="s">4:5</td><td class="n">960 × 1200</td><td class="s">480 × 600</td><td class="s">1–20, rec 3</td><td><span class="pill no">optional</span></td></tr>
+          <tr><td>Square logo</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">144 × 144</td><td class="s">1–5, rec 1</td><td><span class="pill req">REQUIRED</span></td></tr>
+        </tbody>
+      </table></div>
+      <p class="mutp" style="font-size:13px;margin-bottom:0">Note the logo minimum is 144, not 128. <a href="https://support.google.com/google-ads/answer/17091672?hl=en">Spec page</a></p>
+    </div>
+
+  </div>
+
+    <div class="card full">
+      <h3>Applies to all three</h3>
+      <ul>
+        <li><b>Max file size 5120 KB</b> per image.</li>
+        <li><b>.jpg and .png only.</b> Not WebP, not GIF, not SVG.</li>
+        <li>If you only ever make two sizes, make <b>1200 × 628</b> and <b>1200 × 1200</b>. Google's own master page says those two <q>ensure your assets can serve across the majority of Google's network and placements</q>.</li>
+        <li>A 4:1 logo is optional in every campaign type. Unless you have a genuinely wide logo lockup, skip it — squeezing a square mark into 4:1 leaves 75% of the frame empty, which runs into the blank-space guidance in section 04.</li>
+      </ul>
+      <p class="mutp" style="font-size:13px;margin-bottom:0">One conflict in Google's own docs, for the record: the responsive-display spec page recommends <span class="m">600 × 600</span> for the square image while the create page and the master specs page both say <span class="m">1200 × 1200</span>. Recommended is not a ceiling, so 1200 × 1200 satisfies both and is what the tool writes.</p>
+    </div>
+</section>
+
+<section>
+  <h2><span class="num">03</span>Where the table you were given is wrong</h2>
+  <p class="lede">Four of the five rows are right. One is invented, and it is the row that broke your upload.</p>
+  <div class="tblwrap"><table>
+    <thead><tr><th>Row you had</th><th>Verdict</th><th>What Google actually says</th></tr></thead>
+    <tbody>
+      <tr><td class="n">Landscape 1.91:1 · 1200 × 628 · min 600 × 314</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Exactly right.</td></tr>
+      <tr><td class="n">Square 1:1 · 1200 × 1200 · min 300 × 300</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right. One page says 600 × 600 is enough; 1200 × 1200 is safe everywhere.</td></tr>
+      <tr><td class="strike">Vertical 9:16 · 900 × 1600 · min 600 × 1067</td><td><span class="pill" style="background:rgba(255,128,113,.16);color:var(--bad)">INVENTED</span></td>
+          <td><b class="fix">No Google Ads campaign type takes a 9:16 image asset.</b> 9:16 is a <i>video</i> ratio. The vertical <i>image</i> is <b>4:5 at 960 × 1200</b>, minimum 480 × 600 — and a responsive display ad has no vertical image slot at all. Feeding a portrait file to a display ad is exactly what produced “Invalid Image”.</td></tr>
+      <tr><td class="n">Square logo 1:1 · 1200 × 1200 · min 128 × 128</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right for display and Performance Max. Demand Gen wants 144 × 144 minimum.</td></tr>
+      <tr><td class="n">Landscape logo 4:1 · 1200 × 300 · min 512 × 128</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2><span class="num">04</span>The other problem with that creative</h2>
+  <p class="lede">Resizing fixes the upload. It does not fix what is drawn on the image, and there are four things drawn on this one that Google writes rules about.</p>
+  <div class="cols">
+    <div class="card warn">
+      <h3>Drawn buttons</h3>
+      <p>The creative has a red <b>LEARN MORE</b> button and four rows that look like tappable cards.</p>
+      <blockquote>Buttons (which promise non-existent functionality like “play”, “download”, or “close”) violate Google's Google Ads policy. […] Don't add buttons to your image as they aren't a clickable element.
+      <cite>Best practices guide for responsive display ads</cite></blockquote>
+      <blockquote>Non-functional elements that resemble buttons, input fields, or multiple-choice options. […] Misleading icons or arrows that imply a function the ad doesn't perform.
+      <cite>Advertising Policies — Misleading ad design</cite></blockquote>
+      <p style="margin-bottom:0">One of those card rows carries an arrow icon, which is named in the second quote. Remove the button and the arrow.</p>
+    </div>
+    <div class="card warn">
+      <h3>Text and logo laid over the image</h3>
+      <p>Three stacked headlines and the brand mark are painted onto the picture.</p>
+      <blockquote>Avoid inserting text on top of an image. […] Overlaid text can be unreadable in smaller ad sizes. Images where the text is naturally embedded or incorporated are allowed.
+      <cite>Best practices guide for responsive display ads</cite></blockquote>
+      <blockquote>Don't overlay a logo on top of an image, as this can be repetitive in certain ad layouts.
+      <cite>same page</cite></blockquote>
+      <p style="margin-bottom:0">This one is guidance rather than a hard block, and it has a real reason behind it: Google composes your headline, description, business name and logo <i>around</i> the image, so anything you burn in gets said twice and shrinks to nothing in a 300 × 50 slot.</p>
+    </div>
+    <div class="card warn">
+      <h3>Blank space</h3>
+      <blockquote>Blank space shouldn't take up more than 80% of the image. Your product or service should be the focus.
+      <cite>Best practices guide for responsive display ads</cite></blockquote>
+      <p style="margin-bottom:0">This is why the resizer defaults to a blurred backdrop rather than flat bars when a shape has to change a lot, and why it tells you the percentage whenever padding takes over a frame.</p>
+    </div>
+  </div>
+
+    <div class="card full">
+      <h3>What this means in practice</h3>
+      <p>None of the above stops the ad posting today. The dimension error did. But an ad that posts can still be disapproved later, and a drawn button is the item on that list most likely to be picked up.</p>
+      <p style="margin-bottom:0">The cheapest version of this creative that keeps its look: same black field and red glow, the product visual, <b>no button, no arrow, no headline text, no logo</b> — and let Google supply the headline, the logo and the call to action from the ad's own text assets, which is what it is going to do anyway.</p>
+    </div>
+</section>
+
+<section>
+  <h2><span class="num">05</span>Getting usable images out of ChatGPT</h2>
+  <p class="lede">The honest answer is that you should stop asking it for exact pixel dimensions.</p>
+  <p>Image models render on a fixed set of canvases. Ask for 1200 × 628 and you get something near 3:2 or 16:9,
+  which is why it keeps handing you files that do not fit. Fighting that costs you generations. The reliable
+  order is: <b>generate at the nearest native shape, then resize</b> — that second step is deterministic and
+  takes a second, and it is what the tool on the other page does.</p>
+  <div class="cols">
+    <div class="card">
+      <h3>Ask for this instead</h3>
+      <pre>Generate this as a WIDE landscape image, roughly 2:1.
+Keep every important element inside the middle 80% of
+the frame, and leave the outer edges plain, because the
+image will be cropped to 1.91:1 afterwards.
+
+Do not draw any buttons, arrows, call-to-action badges,
+headline text or logos on the image.</pre>
+      <p class="mutp" style="font-size:13.5px;margin-bottom:0">Then generate the same subject again as a <b>square</b>. Two prompts, two shapes, and the resizer turns each into the exact file Google wants.</p>
+    </div>
+    <div class="card">
+      <h3>Why the safe margin matters</h3>
+      <p>Google may crop up to <b>5% off either side</b> of an image asset to make it fit a placement, and
+      responsive ads are assembled into hundreds of layouts. Anything that must stay legible has to sit
+      away from the edge.</p>
+      <p style="margin-bottom:0">If you keep the subject centred and the edges quiet, one wide generation
+      can feed the 1.91:1 <i>and</i> the 1:1 slot without either one losing anything that matters.</p>
+    </div>
+  </div>
+</section>
+
+</div>
+<footer>
+  Every figure on this page was read from Google Ads Help on 20 August 2026 and is linked to its source.
+  Google edits these pages without a changelog, so re-check the spec links before a big build.
+</footer>
+</body>
+</html>

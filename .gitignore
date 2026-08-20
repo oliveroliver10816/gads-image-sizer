@@ -1,0 +1,6 @@
+.gstack/
+test/browser-fixtures/
+test/fixtures/
+test/*.png
+**/google-ready/
+__pycache__/

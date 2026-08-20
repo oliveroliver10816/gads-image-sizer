@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Google Ads Image Sizer</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%230b0e13'/><rect x='16' y='30' width='68' height='36' rx='4' fill='%234f8cff'/><rect x='16' y='72' width='30' height='12' rx='3' fill='%2352e0b0'/></svg>">
+<style>
+:root{
+  --bg:#0a0c11; --surface:#11151d; --surface2:#161b25; --line:#242c3a; --line2:#323d4f;
+  --ink:#eaf0f8; --mut:#9aa8bd; --mut2:#8290a6;
+  --accent:#4f8cff; --accent-ink:#08101f; --ok:#52e0b0; --warn:#ffc453; --bad:#ff8071;
+  --r:10px; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
+button{font:inherit;color:inherit}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.92em;color:var(--ink)}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;align-items:center;gap:24px;padding:14px 24px;background:var(--surface);
+  border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:12px}
+.brand h1{font-size:19px}
+.brand span{font-size:13px;color:var(--mut2)}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:3px;gap:3px}
+.seg button{min-height:38px;padding:0 16px;border:0;border-radius:7px;background:transparent;color:var(--mut);
+  cursor:pointer;font-size:14px;font-weight:600}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.spacer{flex:1}
+.counts{font:13px/1.4 var(--mono);color:var(--mut2);text-align:right}
+.counts b{color:var(--ink);font-weight:600}
+
+.body{display:grid;grid-template-columns:400px minmax(0,1fr);min-height:0}
+aside{background:var(--surface);border-right:1px solid var(--line);overflow-y:auto;padding:20px 22px 60px}
+main{overflow-y:auto;padding:22px 24px 80px;min-width:0}
+
+/* ---------- sidebar ---------- */
+.grp{margin-bottom:26px}
+.grp>h3{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--mut2);margin-bottom:10px}
+.opt{margin-bottom:14px}
+.opt label{display:block;font-size:13px;color:var(--mut);margin-bottom:6px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button{min-height:38px;padding:0 13px;border:1px solid var(--line2);border-radius:8px;
+  background:var(--surface2);color:var(--mut);cursor:pointer;font-size:13.5px;font-weight:600}
+.pills button:hover{border-color:var(--accent);color:var(--ink)}
+.pills button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.hint{font-size:12.5px;color:var(--mut2);margin-top:6px;line-height:1.5}
+input[type=color]{width:44px;height:38px;padding:2px;background:var(--surface2);
+  border:1px solid var(--line2);border-radius:8px;cursor:pointer;vertical-align:middle}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:14px;color:var(--ink)}
+.chk input{width:19px;height:19px;accent-color:var(--accent);cursor:pointer}
+
+table.spec{width:100%;border-collapse:collapse;font-size:13px}
+table.spec th{text-align:left;font-weight:600;color:var(--mut2);font-size:11px;text-transform:uppercase;
+  letter-spacing:.07em;padding:0 8px 7px 0;border-bottom:1px solid var(--line)}
+table.spec td{padding:8px 8px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+table.spec td.n{font-family:var(--mono);color:var(--ink);white-space:nowrap}
+table.spec td.m{font-family:var(--mono);color:var(--mut2);white-space:nowrap;font-size:12px}
+.req{display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;
+  background:rgba(82,224,176,.16);color:var(--ok);letter-spacing:.04em}
+.req.no{background:rgba(154,168,189,.14);color:var(--mut)}
+
+/* ---------- main ---------- */
+.drop{border:2px dashed var(--line2);border-radius:14px;padding:34px;text-align:center;
+  background:var(--surface);transition:.14s;cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--accent);background:#121a29}
+.drop h2{font-size:18px;margin-bottom:6px}
+.drop p{margin:0;color:var(--mut);font-size:14px}
+.drop .btns{display:flex;gap:10px;justify-content:center;margin-top:16px}
+
+.btn{min-height:44px;padding:0 20px;border-radius:9px;border:1px solid var(--line2);
+  background:var(--surface2);cursor:pointer;font-size:14.5px;font-weight:650}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{min-height:34px;padding:0 12px;font-size:13px;border-radius:7px}
+
+.bar{display:flex;align-items:center;gap:12px;margin:20px 0 14px;flex-wrap:wrap}
+.bar h2{font-size:16px}
+
+.srcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.src{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r);padding:10px 12px}
+.src img{width:56px;height:56px;object-fit:cover;border-radius:6px;background:#000;flex:none}
+.src .meta{min-width:0;flex:1}
+.src .nm{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src .dm{font:12px/1.6 var(--mono);color:var(--mut2)}
+.src .x{border:0;background:transparent;color:var(--mut2);cursor:pointer;font-size:20px;
+  width:36px;height:36px;border-radius:6px;flex:none}
+.src .x:hover{background:var(--surface2);color:var(--bad)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;margin-top:3px}
+.tag.ok{background:rgba(82,224,176,.16);color:var(--ok)}
+.tag.bad{background:rgba(255,128,113,.16);color:var(--bad)}
+.tag.logo{background:rgba(79,140,255,.18);color:#94b8ff;margin-left:5px}
+
+.outgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  display:flex;flex-direction:column}
+.card .ph{background:#05070a;display:flex;align-items:center;justify-content:center;padding:10px;height:176px}
+.card .ph img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border-radius:3px;object-fit:contain;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.card .info{padding:11px 12px;border-top:1px solid var(--line)}
+.card .t{font-size:13.5px;font-weight:650;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card .t em{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--accent)}
+.card .s{font:11.5px/1.7 var(--mono);color:var(--mut2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .acts{display:flex;gap:6px;padding:0 12px 12px}
+.card .acts .btn{flex:1}
+.modes{display:flex;gap:4px;padding:0 12px 10px}
+.modes button{flex:1;min-height:32px;border:1px solid var(--line);background:var(--bg);color:var(--mut2);
+  border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer}
+.modes button:hover{color:var(--ink);border-color:var(--line2)}
+.modes button[aria-pressed=true]{background:var(--surface2);color:var(--ink);border-color:var(--accent)}
+.soft{font-size:11.5px;color:var(--warn);padding:0 12px 10px;line-height:1.45}
+
+.empty{color:var(--mut2);font-size:14px;padding:26px 0}
+progress{width:210px;height:8px;accent-color:var(--accent)}
+@media (max-width:1000px){.body{grid-template-columns:minmax(0,1fr)}aside{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><h1>Google Ads Image Sizer</h1><span>drop images, get every asset size Editor accepts</span></div>
+  <div class="seg" id="camp" role="group" aria-label="Campaign type"></div>
+  <div class="spacer"></div>
+  <a class="btn sm" href="specs.html" style="text-decoration:none;display:inline-flex;align-items:center">Exact sizes &amp; why Editor posted 0 ads</a>
+  <div class="counts" id="counts">no files</div>
+</header>
+
+<div class="body">
+<aside>
+  <div class="grp">
+    <h3>Output</h3>
+    <div class="opt">
+      <label for="which">Which assets</label>
+      <div class="pills" id="which"></div>
+      <p class="hint">Detect reads the filename: anything containing <code>logo</code> makes logo assets, everything else makes image assets.</p>
+    </div>
+    <div class="opt">
+      <label for="mode">Fit</label>
+      <div class="pills" id="mode"></div>
+      <p class="hint" id="modehint"></p>
+    </div>
+    <div class="opt">
+      <label for="pad">Padding colour</label>
+      <div class="pills" id="pad"></div>
+      <div style="margin-top:8px"><input type="color" id="padcolor" value="#000000" aria-label="Custom padding colour"> <span class="hint" style="margin:0">used when padding is set to Custom</span></div>
+    </div>
+    <div class="opt">
+      <label for="fmt">File type</label>
+      <div class="pills" id="fmt"></div>
+      <p class="hint">Auto keeps PNG, so text stays sharp, unless that breaks the 5120 KB ceiling, in which case it drops to JPEG.</p>
+    </div>
+    <label class="chk"><input type="checkbox" id="noup"> Never enlarge a small image</label>
+    <p class="hint">Off: everything comes out at Google's recommended size. On: an undersized source is written at the largest valid size it can fill honestly.</p>
+  </div>
+
+  <div class="grp">
+    <h3>What this makes <span id="camplabel" style="text-transform:none;letter-spacing:0;color:var(--mut)"></span></h3>
+    <table class="spec"><thead><tr><th>Asset</th><th>Ratio</th><th>Size</th><th>Min</th><th></th></tr></thead>
+    <tbody id="spectable"></tbody></table>
+    <p class="hint" id="specnote"></p>
+  </div>
+
+  <div class="grp">
+    <h3>Ceilings</h3>
+    <p class="hint" style="margin-top:0">Max file size <b style="color:var(--ink)">5120 KB</b> per image. Google accepts <b style="color:var(--ink)">.jpg and .png only</b>. Every file this tool writes obeys both.</p>
+  </div>
+</aside>
+
+<main>
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add images">
+    <h2>Drop images or a whole folder here</h2>
+    <p>Nothing is uploaded anywhere. Every pixel is resized inside this browser tab.</p>
+    <div class="btns">
+      <button class="btn" id="pickFiles" type="button">Choose files</button>
+      <button class="btn" id="pickFolder" type="button">Choose a folder</button>
+    </div>
+  </div>
+  <input type="file" id="fileInput" multiple accept="image/*" hidden>
+  <input type="file" id="dirInput" multiple webkitdirectory hidden>
+
+  <div id="srcwrap" hidden>
+    <div class="bar"><h2>Source files</h2><div class="spacer"></div>
+      <button class="btn sm" id="clear" type="button">Clear all</button></div>
+    <div class="srcgrid" id="srclist"></div>
+  </div>
+
+  <div class="bar" id="actionbar" hidden>
+    <button class="btn pri" id="go" type="button">Resize everything</button>
+    <button class="btn" id="zip" type="button" disabled>Download all as ZIP</button>
+    <progress id="prog" value="0" max="1" hidden></progress>
+    <div class="spacer"></div>
+    <span class="hint" id="status" style="margin:0"></span>
+  </div>
+
+  <div id="outwrap" hidden>
+    <div class="bar"><h2>Ready for Google Ads</h2></div>
+    <div class="outgrid" id="outlist"></div>
+  </div>
+
+  <div class="empty" id="empty">Add some images to begin.</div>
+</main>
+</div>
+</div>
+
+<script>
+"use strict";
+/* --------------------------------------------------------------- spec ---
+   Verbatim from Google Ads Help, fetched 2026-08-20.  Mirrored in specs.json
+   and gads_resize.py; test/test_spec_sync.py fails if the three ever drift. */
+const MAX_BYTES = 5242880;                 /* "5120 KB" */
+const SPEC = {
+  rda: { label:"Responsive Display Ad",
+    note:"Only these four. A responsive display ad has NO vertical image asset. Feed it a portrait image and Editor answers “Invalid Image. To post, use a different image.”, and the ad silently fails to post while the campaign and ad group post fine.",
+    assets:[
+      {key:"horizontal",     group:"image",label:"Horizontal",     ratio:"1.91:1",w:1200,h:628, minW:600,minH:314,required:true},
+      {key:"square",         group:"image",label:"Square",         ratio:"1:1",   w:1200,h:1200,minW:300,minH:300,required:true},
+      {key:"logo_square",    group:"logo", label:"Square logo",    ratio:"1:1",   w:1200,h:1200,minW:128,minH:128,required:false},
+      {key:"logo_horizontal",group:"logo", label:"Horizontal logo",ratio:"4:1",   w:1200,h:300, minW:512,minH:128,required:false}]},
+  pmax:{ label:"Performance Max",
+    note:"Adds a 4:5 vertical image. Still no 9:16 image asset anywhere. 9:16 is a video ratio.",
+    assets:[
+      {key:"horizontal",     group:"image",label:"Horizontal",     ratio:"1.91:1",w:1200,h:628, minW:600,minH:314,required:true},
+      {key:"square",         group:"image",label:"Square",         ratio:"1:1",   w:1200,h:1200,minW:300,minH:300,required:true},
+      {key:"vertical",       group:"image",label:"Vertical",       ratio:"4:5",   w:960, h:1200,minW:480,minH:600,required:false},
+      {key:"logo_square",    group:"logo", label:"Square logo",    ratio:"1:1",   w:1200,h:1200,minW:128,minH:128,required:true},
+      {key:"logo_horizontal",group:"logo", label:"Horizontal logo",ratio:"4:1",   w:1200,h:300, minW:512,minH:128,required:false}]},
+  demandgen:{ label:"Demand Gen",
+    note:"Square logo minimum is 144 x 144 here, not 128 x 128.",
+    assets:[
+      {key:"horizontal",     group:"image",label:"Horizontal",     ratio:"1.91:1",w:1200,h:628, minW:600,minH:314,required:true},
+      {key:"square",         group:"image",label:"Square",         ratio:"1:1",   w:1200,h:1200,minW:300,minH:300,required:true},
+      {key:"vertical",       group:"image",label:"Vertical",       ratio:"4:5",   w:960, h:1200,minW:480,minH:600,required:false},
+      {key:"logo_square",    group:"logo", label:"Square logo",    ratio:"1:1",   w:1200,h:1200,minW:144,minH:144,required:true}]}
+};
+/* Below this fraction of the source surviving, a crop is destroying the
+   creative rather than reframing it, so Auto stops cropping. */
+const CROP_FLOOR = 0.62;
+
+const MODE_HINT = {
+  auto:"Crops when little is lost, otherwise keeps the whole picture on a blurred bed of itself. Logos pad instead.",
+  crop:"Fills the frame and throws away whatever hangs over the edge. Right for photographs, wrong for a creative with text near the edges.",
+  pad:"Keeps every pixel and fills the leftover space with a flat colour.",
+  blur:"Keeps every pixel and fills the leftover space with a blown-up blurred copy of the image, the way YouTube does."
+};
+
+const S = { camp:"rda", which:"detect", mode:"auto", pad:"auto", fmt:"auto", noup:false,
+            files:[], outs:[], busy:false };
+const $ = s => document.querySelector(s);
+const el = (t,c,x) => { const n=document.createElement(t); if(c)n.className=c; if(x!=null)n.textContent=x; return n; };
+
+/* ------------------------------------------------------------ controls --- */
+function pills(host, items, get, set){
+  host.innerHTML="";
+  for(const [val,txt] of items){
+    const b=el("button",null,txt);
+    b.type="button"; b.setAttribute("aria-pressed", String(get()===val));
+    b.onclick=()=>{ set(val); paintControls(); };
+    host.appendChild(b);
+  }
+}
+function paintControls(){
+  pills($("#camp"), Object.entries(SPEC).map(([k,v])=>[k,v.label]), ()=>S.camp,
+        v=>{S.camp=v; for(const o of S.outs) URL.revokeObjectURL(o.url); S.outs=[]; paintOuts(); paintSources();});
+  pills($("#which"), [["detect","Detect"],["image","Images only"],["logo","Logos only"],["all","Both"]],
+        ()=>S.which, v=>{S.which=v; paintSources();});
+  pills($("#mode"), [["auto","Auto"],["crop","Crop"],["pad","Pad"],["blur","Blur fill"]], ()=>S.mode, v=>S.mode=v);
+  pills($("#pad"), [["auto","Match edge"],["white","White"],["black","Black"],["transparent","Transparent"],["custom","Custom"]], ()=>S.pad, v=>S.pad=v);
+  pills($("#fmt"), [["auto","Auto"],["png","PNG"],["jpg","JPEG"]], ()=>S.fmt, v=>S.fmt=v);
+  $("#modehint").textContent = MODE_HINT[S.mode];
+  $("#camplabel").textContent = "· " + SPEC[S.camp].label;
+  $("#specnote").textContent = SPEC[S.camp].note;
+  const tb=$("#spectable"); tb.innerHTML="";
+  for(const a of SPEC[S.camp].assets){
+    const tr=el("tr");
+    tr.appendChild(el("td",null,a.label));
+    tr.appendChild(el("td","m",a.ratio));
+    tr.appendChild(el("td","n",a.w+" × "+a.h));
+    tr.appendChild(el("td","m",a.minW+" × "+a.minH));
+    const td=el("td");
+    td.appendChild(el("span","req"+(a.required?"":" no"), a.required?"REQ":"opt"));
+    tr.appendChild(td);
+    tb.appendChild(tr);
+  }
+}
+$("#noup").onchange = e => S.noup = e.target.checked;
+$("#padcolor").oninput = () => { S.pad="custom"; paintControls(); };
+
+/* ----------------------------------------------------------- intake ----- */
+const OK_EXT = /\.(jpe?g|png|webp|gif|bmp|tiff?|avif)$/i;
+async function addFiles(list){
+  for(const f of list){
+    if(!OK_EXT.test(f.name) && !String(f.type||"").startsWith("image/")) continue;
+    if(S.files.some(x=>x.name===f.name && x.file.size===f.size)) continue;
+    try{
+      const bmp = await createImageBitmap(f, {imageOrientation:"from-image"});
+      S.files.push({name:f.name, file:f, bmp, w:bmp.width, h:bmp.height, thumb:thumbURL(bmp)});
+    }catch(e){ console.warn("could not decode", f.name, e); }
+  }
+  paintSources();
+}
+function thumbURL(bmp){
+  const s=Math.min(1, 112/Math.max(bmp.width,bmp.height));
+  const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(bmp.width*s)); c.height=Math.max(1,Math.round(bmp.height*s));
+  c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  return c.toDataURL("image/png");
+}
+async function walk(entry, out){
+  if(entry.isFile){ await new Promise(r=>entry.file(f=>{out.push(f);r();}, r)); return; }
+  const rd=entry.createReader();
+  for(;;){
+    const batch=await new Promise(r=>rd.readEntries(r, ()=>r([])));
+    if(!batch.length) break;
+    for(const e of batch) await walk(e,out);
+  }
+}
+const drop=$("#drop");
+drop.addEventListener("dragover", e=>{e.preventDefault();drop.classList.add("over");});
+drop.addEventListener("dragleave", ()=>drop.classList.remove("over"));
+drop.addEventListener("drop", async e=>{
+  e.preventDefault(); drop.classList.remove("over");
+  const items=[...(e.dataTransfer.items||[])], out=[];
+  const entries=items.map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+  if(entries.length){ for(const en of entries) await walk(en,out); }
+  else out.push(...e.dataTransfer.files);
+  addFiles(out);
+});
+drop.onclick = e => { if(e.target.tagName!=="BUTTON") $("#fileInput").click(); };
+drop.onkeydown = e => { if(e.key==="Enter"||e.key===" "){e.preventDefault();$("#fileInput").click();} };
+$("#pickFiles").onclick = e => { e.stopPropagation(); $("#fileInput").click(); };
+$("#pickFolder").onclick = e => { e.stopPropagation(); $("#dirInput").click(); };
+$("#fileInput").onchange = e => { addFiles([...e.target.files]); e.target.value=""; };
+$("#dirInput").onchange  = e => { addFiles([...e.target.files]); e.target.value=""; };
+$("#clear").onclick = () => {
+  for(const o of S.outs) URL.revokeObjectURL(o.url);
+  S.files=[]; S.outs=[]; paintSources(); paintOuts();
+};
+
+/* ----------------------------------------------------------- verdict ---- */
+function verdict(f){
+  for(const a of SPEC[S.camp].assets){
+    const rt=a.w/a.h;
+    if(Math.abs(f.w/f.h - rt) <= 0.01*rt)
+      return (f.w>=a.minW && f.h>=a.minH)
+        ? {ok:true, txt:"already valid · "+a.label}
+        : {ok:false,txt:a.label+" ratio, under the "+a.minW+"×"+a.minH+" minimum"};
+  }
+  return {ok:false, txt:"matches no "+SPEC[S.camp].label+" slot"};
+}
+function groupsFor(f){
+  if(S.which==="all") return ["image","logo"];
+  if(S.which!=="detect") return [S.which];
+  return /logo/i.test(f.name) ? ["logo"] : ["image"];
+}
+function paintSources(){
+  const wrap=$("#srcwrap"), list=$("#srclist");
+  wrap.hidden = S.files.length===0;
+  $("#actionbar").hidden = S.files.length===0;
+  $("#empty").hidden = S.files.length>0;
+  list.innerHTML="";
+  S.files.forEach((f,i)=>{
+    const row=el("div","src");
+    const img=el("img"); img.src=f.thumb; img.alt=""; row.appendChild(img);
+    const m=el("div","meta");
+    m.appendChild(el("div","nm",f.name));
+    m.appendChild(el("div","dm", f.w+" × "+f.h+"  ·  "+(f.w/f.h).toFixed(3)+":1  ·  "+(f.file.size/1024).toFixed(0)+" KB"));
+    const v=verdict(f);
+    m.appendChild(el("span","tag "+(v.ok?"ok":"bad"), v.txt));
+    if(groupsFor(f).includes("logo")) m.appendChild(el("span","tag logo","logo assets"));
+    row.appendChild(m);
+    const x=el("button","x","×"); x.type="button"; x.title="Remove";
+    x.setAttribute("aria-label","Remove "+f.name);
+    x.onclick=()=>{S.files.splice(i,1); paintSources();};
+    row.appendChild(x);
+    list.appendChild(row);
+  });
+  const plan = S.files.reduce((n,f)=>n+SPEC[S.camp].assets.filter(a=>groupsFor(f).includes(a.group)).length,0);
+  $("#counts").innerHTML = S.files.length
+    ? "<b>"+S.files.length+"</b> source · <b>"+plan+"</b> to write"+(S.outs.length?" · <b>"+S.outs.length+"</b> done":"")
+    : "no files";
+}
+
+/* ------------------------------------------------------------ render ---- */
+function edgeColour(bmp){
+  const c=document.createElement("canvas");
+  c.width=Math.max(2,Math.min(bmp.width,240)); c.height=Math.max(2,Math.min(bmp.height,240));
+  const x=c.getContext("2d",{willReadFrequently:true}); x.drawImage(bmp,0,0,c.width,c.height);
+  const d=x.getImageData(0,0,c.width,c.height).data, tally=new Map();
+  const push=(px,py)=>{ const i=(py*c.width+px)*4;
+    const k=(d[i]>>3)+","+(d[i+1]>>3)+","+(d[i+2]>>3); tally.set(k,(tally.get(k)||0)+1); };
+  for(let px=0;px<c.width;px++){push(px,0);push(px,c.height-1);}
+  for(let py=0;py<c.height;py++){push(0,py);push(c.width-1,py);}
+  let best="0,0,0",n=-1; for(const [k,v] of tally) if(v>n){n=v;best=k;}
+  const [r,g,b]=best.split(",").map(v=>(+v<<3)|4);
+  return "rgb("+r+","+g+","+b+")";
+}
+function padStyle(bmp){
+  if(S.pad==="transparent") return null;
+  if(S.pad==="auto") return edgeColour(bmp);
+  if(S.pad==="custom") return $("#padcolor").value;
+  return S.pad;                                   /* white | black */
+}
+function retained(sw,sh,tw,th){ const a=sw/sh,t=tw/th; return Math.min(a,t)/Math.max(a,t); }
+/* Google's own best-practice page: "Blank space shouldn't take up more than 80%
+   of the image."  Only a flat pad counts; a blurred bed is imagery. */
+function blankFraction(sw,sh,tw,th,mode){
+  if(mode!=="pad") return 0;
+  const s=Math.min(tw/sw,th/sh);
+  return Math.max(0, 1-((sw*s)*(sh*s))/(tw*th));
+}
+function pickMode(group,sw,sh,tw,th){
+  if(S.mode!=="auto") return S.mode;
+  if(retained(sw,sh,tw,th)>=CROP_FLOOR) return "crop";
+  return group==="logo" ? "pad" : "blur";
+}
+function shrinkToNative(sw,sh,a,mode){
+  const f = mode==="crop" ? Math.max(a.w/sw,a.h/sh) : Math.min(a.w/sw,a.h/sh);
+  if(f<=1) return [a.w,a.h,false];
+  const nw=Math.round(a.w/f), nh=Math.round(a.h/f);
+  if(nw<a.minW||nh<a.minH) return [a.w,a.h,true];
+  return [nw,nh,false];
+}
+function draw(bmp,tw,th,mode,fill){
+  const c=document.createElement("canvas"); c.width=tw; c.height=th;
+  const g=c.getContext("2d");
+  g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high";
+  if(fill){ g.fillStyle=fill; g.fillRect(0,0,tw,th); }
+  const sw=bmp.width, sh=bmp.height;
+  if(mode==="blur"){
+    const cs=Math.max(tw/sw,th/sh)*1.12, bw=sw*cs, bh=sh*cs;
+    g.save(); g.filter="blur("+Math.max(8,Math.round(Math.max(tw,th)*0.035))+"px)";
+    g.drawImage(bmp,(tw-bw)/2,(th-bh)/2,bw,bh); g.restore();
+  }
+  const s = mode==="crop" ? Math.max(tw/sw,th/sh) : Math.min(tw/sw,th/sh);
+  const nw=sw*s, nh=sh*s;
+  g.drawImage(bmp,(tw-nw)/2,(th-nh)/2,nw,nh);
+  return c;
+}
+function toBlob(c,type,q){ return new Promise(r=>c.toBlob(r,type,q)); }
+async function encode(canvas){
+  if(S.fmt!=="jpg"){
+    const png=await toBlob(canvas,"image/png");
+    if(png.size<=MAX_BYTES) return {blob:png, ext:"png"};
+  }
+  let last=null;
+  for(const q of [0.95,0.92,0.88,0.84,0.78,0.7,0.6]){
+    last=await toBlob(canvas,"image/jpeg",q);
+    if(last.size<=MAX_BYTES) return {blob:last, ext:"jpg", q};
+  }
+  return {blob:last, ext:"jpg", q:0.6};
+}
+const safe = s => s.replace(/[\\/:*?"<>|]/g,"-").replace(/^\.+/,"_").slice(0,120);
+async function buildOne(f,a,modeOverride){
+  const mode = modeOverride || pickMode(a.group,f.w,f.h,a.w,a.h);
+  let tw=a.w, th=a.h, capped=false;
+  if(S.noup) [tw,th,capped]=shrinkToNative(f.w,f.h,a,mode);
+  const fill = (a.group==="logo" && S.pad==="auto") ? null : padStyle(f.bmp);
+  const canvas=draw(f.bmp,tw,th,mode,fill);
+  const {blob,ext}=await encode(canvas);
+  let soft = (f.w<a.minW||f.h<a.minH)
+      ? "Source is under Google's "+a.minW+"×"+a.minH+" minimum, so this will look soft."
+      : (capped ? "Too small to avoid enlarging, so it was written at the recommended size anyway." : "");
+  const blank=blankFraction(f.w,f.h,tw,th,mode);
+  if(blank>0.8) soft=(soft?soft+" ":"")+Math.round(blank*100)+"% of this frame is flat padding, over Google's 80% blank-space guidance. Use Blur fill or Crop.";
+  else if(blank>0.5) soft=(soft?soft+" ":"")+Math.round(blank*100)+"% of this frame is padding.";
+  return {file:f, asset:a, mode, tw, th, blob, ext, soft,
+          name:safe(f.name.replace(/\.[^.]+$/,""))+"__"+a.key+"_"+tw+"x"+th+"."+ext,
+          folder:a.key+"_"+a.w+"x"+a.h,
+          url:URL.createObjectURL(blob)};
+}
+
+$("#go").onclick = async () => {
+  if(S.busy||!S.files.length) return;
+  S.busy=true; $("#go").disabled=true; $("#zip").disabled=true;
+  for(const o of S.outs) URL.revokeObjectURL(o.url);
+  S.outs=[];
+  const jobs=[];
+  for(const f of S.files){ const gs=groupsFor(f);
+    for(const a of SPEC[S.camp].assets) if(gs.includes(a.group)) jobs.push([f,a]); }
+  const p=$("#prog"); p.hidden=false; p.max=jobs.length; p.value=0;
+  for(const [f,a] of jobs){
+    S.outs.push(await buildOne(f,a));
+    p.value=S.outs.length;
+    $("#status").textContent=S.outs.length+" / "+jobs.length;
+    if(S.outs.length%4===0) await new Promise(r=>setTimeout(r));
+  }
+  p.hidden=true;
+  $("#status").textContent=jobs.length+" files ready, and nothing left this machine";
+  S.busy=false; $("#go").disabled=false; $("#zip").disabled=false;
+  paintOuts(); paintSources();
+};
+
+function paintOuts(){
+  const wrap=$("#outwrap"), list=$("#outlist");
+  wrap.hidden = S.outs.length===0;
+  list.innerHTML="";
+  S.outs.forEach((o,i)=>{
+    const c=el("div","card");
+    const ph=el("div","ph");
+    const im=el("img"); im.src=o.url; im.alt=o.asset.label+" version of "+o.file.name;
+    ph.appendChild(im); c.appendChild(ph);
+    const info=el("div","info");
+    const t=el("div","t");
+    t.appendChild(el("span",null,o.asset.label));
+    t.appendChild(el("em",null,o.tw+"×"+o.th));
+    info.appendChild(t);
+    info.appendChild(el("div","s",o.file.name));
+    info.appendChild(el("div","s",o.ext.toUpperCase()+" · "+(o.blob.size/1024).toFixed(0)+" KB · "+o.mode));
+    c.appendChild(info);
+    if(o.soft) c.appendChild(el("div","soft",o.soft));
+    const modes=el("div","modes");
+    for(const m of ["crop","pad","blur"]){
+      const b=el("button",null,m); b.type="button";
+      b.setAttribute("aria-pressed",String(o.mode===m));
+      b.title="Redo just this one as "+m;
+      b.onclick=async()=>{ URL.revokeObjectURL(o.url);
+        S.outs[i]=await buildOne(o.file,o.asset,m); paintOuts(); };
+      modes.appendChild(b);
+    }
+    c.appendChild(modes);
+    const acts=el("div","acts");
+    const d=el("button","btn sm","Download"); d.type="button";
+    d.onclick=()=>save(o.blob,o.name); acts.appendChild(d);
+    c.appendChild(acts);
+    list.appendChild(c);
+  });
+}
+function save(blob,name){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+
+/* --------------------------------------------------------------- zip ---- */
+const CRC=(()=>{const t=new Uint32Array(256);
+  for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^c>>>1:c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&0xFF]^c>>>8;return (c^0xFFFFFFFF)>>>0;}
+/* Store-only: PNG and JPEG are already compressed.  Bit 11 of the flags marks
+   the names as UTF-8, without which Windows mangles non-ASCII filenames. */
+function makeZip(files){
+  const enc=new TextEncoder(), chunks=[], central=[]; let off=0;
+  const u16=v=>[v&255,v>>8&255], u32=v=>[v&255,v>>8&255,v>>16&255,v>>>24&255];
+  for(const f of files){
+    const nm=enc.encode(f.name), d=f.data, crc=crc32(d);
+    const local=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),
+      ...u16(0),...u16(0),...u32(crc),...u32(d.length),...u32(d.length),
+      ...u16(nm.length),...u16(0),...nm]);
+    chunks.push(local,d);
+    central.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),
+      ...u16(0),...u16(0),...u16(0),...u32(crc),...u32(d.length),...u32(d.length),
+      ...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off),...nm]));
+    off+=local.length+d.length;
+  }
+  const cd=central.reduce((a,b)=>a+b.length,0);
+  const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),
+    ...u16(files.length),...u16(files.length),...u32(cd),...u32(off),...u16(0)]);
+  return new Blob([...chunks,...central,end],{type:"application/zip"});
+}
+$("#zip").onclick = async () => {
+  $("#zip").disabled=true; $("#status").textContent="packing";
+  const seen=new Set(), files=[];
+  for(const o of S.outs){
+    let n=o.folder+"/"+o.name, k=2;
+    while(seen.has(n)) n=o.folder+"/"+o.name.replace(/(\.\w+)$/,"-"+(k++)+"$1");
+    seen.add(n);
+    files.push({name:n, data:new Uint8Array(await o.blob.arrayBuffer())});
+  }
+  save(makeZip(files), "google-ready-"+S.camp+".zip");
+  $("#status").textContent="ZIP saved, one folder per asset slot";
+  $("#zip").disabled=false;
+};
+
+paintControls(); paintSources();
+window.__t = {SPEC, MAX_BYTES, CROP_FLOOR, retained, blankFraction, pickMode, shrinkToNative, crc32, makeZip, safe, S,
+              buildOne, addFiles, verdict, groupsFor, draw, edgeColour, paintControls, paintSources, paintOuts};
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""The spec lives in three places.  This is what stops them drifting.
+
+specs.json   - the written record, with the source URLs
+gads_resize.py - the bulk CLI
+index.html   - the browser panel
+
+A number that is right in one and wrong in another is worse than no tool at
+all, because the two halves would disagree about what Google accepts.
+"""
+import json, subprocess, sys, textwrap
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import gads_resize as G
+
+FIELDS = ("key", "group", "label", "ratio", "w", "h", "minW", "minH", "required")
+fails = []
+
+
+def norm(assets):
+    return [{k: a[k] for k in FIELDS} for a in assets]
+
+
+def from_json():
+    d = json.loads((ROOT / "specs.json").read_text())
+    return d["maxFileBytes"], {k: norm(v["assets"]) for k, v in d["campaigns"].items()}
+
+
+def from_python():
+    return G.MAX_FILE_BYTES, {k: norm(G.assets_for(k)) for k in G.SPEC}
+
+
+def from_html():
+    """Pull the SPEC literal out of index.html and let node hand it back as JSON."""
+    html = (ROOT / "index.html").read_text()
+    start = html.index("const SPEC = {")
+    end = html.index("\n};", start) + 3
+    literal = html[start:end]
+    maxb = html.index("const MAX_BYTES = ")
+    maxline = html[maxb:html.index(";", maxb)]
+    src = literal + "\n" + maxline + ";\n" + \
+        "console.log(JSON.stringify({max:MAX_BYTES,spec:SPEC}));"
+    out = subprocess.run(["node", "-e", src], capture_output=True, text=True, check=True)
+    d = json.loads(out.stdout)
+    return d["max"], {k: norm(v["assets"]) for k, v in d["spec"].items()}
+
+
+def compare(name_a, a, name_b, b):
+    maxa, speca = a
+    maxb, specb = b
+    if maxa != maxb:
+        fails.append(f"{name_a} max file bytes {maxa} != {name_b} {maxb}")
+    if set(speca) != set(specb):
+        fails.append(f"{name_a} campaigns {sorted(speca)} != {name_b} {sorted(specb)}")
+        return
+    for camp in speca:
+        if speca[camp] != specb[camp]:
+            for i, (x, y) in enumerate(zip(speca[camp], specb[camp])):
+                if x != y:
+                    fails.append(f"{camp}[{i}] {name_a}={x} {name_b}={y}")
+            if len(speca[camp]) != len(specb[camp]):
+                fails.append(f"{camp}: {name_a} has {len(speca[camp])} assets, "
+                             f"{name_b} has {len(specb[camp])}")
+
+
+def sanity(spec):
+    """The numbers must also agree with themselves."""
+    _, campaigns = spec
+    for camp, assets in campaigns.items():
+        for a in assets:
+            rw, rh = (float(x) for x in a["ratio"].replace(":", " ").split())
+            if abs(a["w"] / a["h"] - rw / rh) > 0.005 * (rw / rh):
+                fails.append(f'{camp}/{a["key"]}: {a["w"]}x{a["h"]} is not {a["ratio"]}')
+            if abs(a["minW"] / a["minH"] - rw / rh) > 0.02 * (rw / rh):
+                fails.append(f'{camp}/{a["key"]}: minimum {a["minW"]}x{a["minH"]} is not {a["ratio"]}')
+            if a["minW"] > a["w"] or a["minH"] > a["h"]:
+                fails.append(f'{camp}/{a["key"]}: minimum is larger than the recommended size')
+
+
+def main():
+    j, p, h = from_json(), from_python(), from_html()
+    compare("specs.json", j, "gads_resize.py", p)
+    compare("specs.json", j, "index.html", h)
+    sanity(j)
+
+    # The two known-good anchors, spelled out so a silent edit cannot pass.
+    rda = dict((a["key"], a) for a in j[1]["rda"])
+    if (rda["horizontal"]["w"], rda["horizontal"]["h"]) != (1200, 628):
+        fails.append("RDA horizontal is not 1200x628")
+    if "vertical" in rda:
+        fails.append("RDA has a vertical image asset - Google's spec page lists none")
+    if j[0] != 5242880:
+        fails.append("max file size is not 5120 KB")
+
+    if fails:
+        print("SPEC SYNC FAILED")
+        for f in fails:
+            print(" -", f)
+        sys.exit(1)
+    n = sum(len(v) for v in j[1].values())
+    print(f"spec sync OK - 3 sources, {len(j[1])} campaigns, {n} assets, ratios self-consistent")
+
+
+if __name__ == "__main__":
+    main()
