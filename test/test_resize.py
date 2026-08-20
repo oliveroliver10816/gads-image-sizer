@@ -144,15 +144,15 @@ def main():
     ok("WARNING" not in out, f"a full set should not warn about coverage:\n{out}")
 
     # ---- rerunning must not eat its own output ------------------------
-    code, out = run(str(src), "--recursive", cwd=tmp)
-    ok(code == 0, "recursive rerun failed")
+    code, out = run(str(src), cwd=tmp)
+    ok(code == 0, "rerun failed")
     ok(len(written(outdir)) == 5, "a recursive rerun reprocessed its own output")
 
     # ---- every-size is still available --------------------------------
     shutil.rmtree(outdir)
     code, out = run(str(src), "--every-size", cwd=tmp)
     w = written(outdir)
-    ok(len(w) == 14, f"--every-size should give 14 files, got {len(w)}")
+    ok(len(w) == 10, f"--every-size should give 10 files, got {len(w)}")
     ok(len(set(w)) == len(w), "--every-size produced colliding filenames")
 
     # ---- performance max ----------------------------------------------
@@ -163,6 +163,55 @@ def main():
     ok(any(s == (960, 1200) for s in w.values()), "no 4:5 vertical was produced for pmax")
     ok(not any(s in ((900, 1600), (1080, 1920)) for s in w.values()),
        "Performance Max produced a 9:16 image, which it has no slot for")
+
+    # ---- the folder tree comes back the way it went in ------------------
+    tree = tmp / "campaign"
+    for sub in ["ad-1", "ad-2", "brand/logos"]:
+        (tree / sub).mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (1600, 900), (20, 60, 120)).save(tree / "ad-1" / "wide.png")
+    Image.new("RGB", (1100, 1400), (120, 30, 40)).save(tree / "ad-1" / "tall.png")
+    Image.new("RGB", (1600, 900), (30, 110, 80)).save(tree / "ad-2" / "hero.jpg")
+    Image.new("RGB", (1200, 700), (90, 60, 120)).save(tree / "ad-2" / "second.png")
+    lg = Image.new("RGBA", (600, 600), (0, 0, 0, 0))
+    ImageDraw.Draw(lg).ellipse((30, 30, 570, 570), fill=(220, 30, 40, 255))
+    lg.save(tree / "brand" / "logos" / "brand-logo.png")
+    Image.new("RGB", (1400, 800), (60, 60, 60)).save(tree / "top.png")
+
+    code, out = run(str(tree), cwd=tmp)
+    ok(code == 0, f"tree run failed:\n{out}")
+    tout = tree / "campaign"
+    got = sorted(str(p.relative_to(tout)).replace("\\", "/") for p in tout.rglob("*.*"))
+    ok(got == ["ad-1/tall.png", "ad-1/wide.png", "ad-2/hero.png", "ad-2/second.png",
+               "brand/logos/brand-logo.png", "top 1200x1200.png", "top.png"],
+       f"the folder tree was not mirrored: {got}")
+
+    # each folder is covered on its OWN - the killer case, because pooling them
+    # would let ad-1's square stand in for ad-2's and ad-2 would post without one
+    for sub in ("ad-1", "ad-2"):
+        sizes = {Image.open(p).size for p in (tout / sub).glob("*.*")}
+        ok((1200, 628) in sizes and (1200, 1200) in sizes,
+           f"{sub} is not independently covered: {sizes}")
+    ok("brand/logos" not in out or "WARNING" not in out.split("brand/logos")[-1][:200],
+       "a logos-only folder was warned about as if it were an ad set")
+    ok("across 4 folder(s)" in out, f"the folder count is wrong:\n{out}")
+
+    # ---- the 9:16 vertical is off unless asked for ----------------------
+    ok(all(a["key"] != "vertical" for a in G.assets_for("rda")),
+       "the responsive-display 9:16 vertical is not off by default")
+    ok(any(a["key"] == "vertical" for a in G.assets_for("rda", include_all=True)),
+       "the 9:16 vertical vanished from the spec instead of being switched off")
+    ok(any(a["key"] == "vertical" for a in G.assets_for("pmax")),
+       "the Performance Max 4:5 vertical was switched off by mistake")
+    # A folder of two images has two required slots to fill, so the optional
+    # vertical correctly stays empty there.  Test the flag where there is slack.
+    shutil.rmtree(outdir)
+    code, out = run(str(src), "--include-916", cwd=tmp)
+    sizes = {Image.open(p).size for p in outdir.rglob("*.*")}
+    ok((900, 1600) in sizes, f"--include-916 did not build the 9:16 vertical: {sizes}")
+    shutil.rmtree(outdir)
+    code, out = run(str(src), cwd=tmp)
+    sizes = {Image.open(p).size for p in outdir.rglob("*.*")}
+    ok((900, 1600) not in sizes, f"the 9:16 vertical was built without being asked for: {sizes}")
 
     # ---- explicit modes ------------------------------------------------
     shutil.rmtree(outdir)

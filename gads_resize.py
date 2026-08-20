@@ -58,6 +58,9 @@ SPEC = {
     },
 }
 FIELDS = ("key", "group", "label", "ratio", "w", "h", "minW", "minH", "required")
+# Documented by Google but rejected by Google Ads Editor in practice, so not built
+# unless asked for.  See specs.json for the evidence.
+OFF_BY_DEFAULT = {("rda", "vertical")}
 SRC_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif"}
 
 # Below this fraction of the source surviving a crop, cropping is destroying the
@@ -69,8 +72,11 @@ CROP_FLOOR = 0.62
 BLANK_CEILING = 0.8
 
 
-def assets_for(campaign):
-    return [dict(zip(FIELDS, a)) for a in SPEC[campaign]["assets"]]
+def assets_for(campaign, include_all=False):
+    out = [dict(zip(FIELDS, a)) for a in SPEC[campaign]["assets"]]
+    if include_all:
+        return out
+    return [a for a in out if (campaign, a["key"]) not in OFF_BY_DEFAULT]
 
 
 # --- image work ------------------------------------------------------------
@@ -330,6 +336,12 @@ def gather(folder, recursive, out_root):
     return files
 
 
+def rel_dir(path, folder):
+    """Where this file sat inside the folder that was handed in."""
+    r = path.parent.relative_to(folder)
+    return "" if str(r) == "." else str(r)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Resize images into Google Ads image assets.")
     ap.add_argument("folder", help="folder of images")
@@ -341,11 +353,13 @@ def main():
     ap.add_argument("--format", default="auto", choices=["auto", "png", "jpg"])
     ap.add_argument("--only", default="detect", choices=["detect", "image", "logo", "all"],
                     help="detect = files named *logo* fill logo slots, the rest fill image slots")
+    ap.add_argument("--include-916", action="store_true",
+                    help="also build the 9:16 vertical for a responsive display ad; Google "
+                         "documents it on one page but Editor warns on it")
     ap.add_argument("--every-size", action="store_true",
                     help="old behaviour: build every asset size from every image")
     ap.add_argument("--no-upscale", action="store_true",
                     help="never enlarge - drop to the biggest valid size that fits")
-    ap.add_argument("--recursive", action="store_true")
     ap.add_argument("--out", default=None,
                     help="output folder (default <folder>/<folder name>)")
     ap.add_argument("--check", action="store_true", help="report only, write nothing")
@@ -357,11 +371,11 @@ def main():
     # The folder keeps its name, so the set stays identifiable, and the originals
     # are never at risk of being overwritten by a file of the same name.
     out_root = Path(args.out).expanduser().resolve() if args.out else folder / folder.name
-    files = gather(folder, args.recursive, out_root)
+    files = gather(folder, True, out_root)   # subfolders are the point now
     if not files:
         sys.exit(f"no images found in {folder}")
 
-    assets = assets_for(args.type)
+    assets = assets_for(args.type, include_all=args.include_916)
     print(f"{SPEC[args.type]['label']}  |  {len(files)} source file(s)  |  {folder}")
     print("-" * 78)
 
@@ -384,16 +398,36 @@ def main():
         except Exception as e:
             print(f"SKIP {p.name}: {e}")
 
-    if args.every_size:
-        plan = [(i, a, False) for i in range(len(loaded))
-                for a in eligible_slots(loaded[i][0].name, assets, args.only)]
-    else:
-        plan = assign_slots([(p.name, im.width, im.height) for p, im in loaded],
-                            assets, args.only)
+    # Each folder is its own set of assets, so each folder is covered on its own.
+    # Pooling them would let one folder's square stand in for another's, and the
+    # second ad would go up without one.
+    groups = {}
+    for idx, (p, im) in enumerate(loaded):
+        groups.setdefault(rel_dir(p, folder), []).append(idx)
+
+    plan, missing = [], {}
+    for rel, idxs in groups.items():
+        if args.every_size:
+            sub = [(i, a, False) for i in idxs
+                   for a in eligible_slots(loaded[i][0].name, assets, args.only)]
+        else:
+            sub = assign_slots([(loaded[i][0].name, loaded[i][1].width, loaded[i][1].height)
+                                for i in idxs], assets, args.only)
+            sub = [(idxs[i], a, r) for i, a, r in sub]
+        plan += [(i, a, r, rel) for i, a, r in sub]
+        gone = uncovered_required([(0, a, r) for _, a, r, _ in
+                                   [(x, y, z, rel) for x, y, z in sub]], assets)
+        # A folder holding nothing but logos was never going to be an ad set,
+        # so it does not get told it is missing the image slots.
+        has_creative = any(any(x["group"] == "image" for x in
+                               eligible_slots(loaded[i][0].name, assets, args.only))
+                           for i in idxs)
+        if gone and has_creative:
+            missing[rel] = gone
 
     out_root.mkdir(parents=True, exist_ok=True)
     written, seen = 0, set()
-    for i, a, reused in plan:
+    for i, a, reused, rel in plan:
         p, im = loaded[i]
         tw, th = a["w"], a["h"]
         mode = choose_mode("pad" if args.mode == "fit" else args.mode,
@@ -405,16 +439,20 @@ def main():
         data, ext = encode(out, "png" if pad_rgb is None and args.format == "auto"
                            else args.format)
 
-        # The file keeps its own name.  A suffix appears only when one image has
-        # to fill two slots, because otherwise it would overwrite itself.
+        # The file keeps its own name, in the same place in the tree it came from.
         name = f"{p.stem}.{ext}"
-        if name in seen or reused or args.every_size:
+        key = f"{rel}/{name}"
+        if key in seen or reused or args.every_size:
             name = f'{p.stem} {tw}x{th}.{ext}'
-        while name in seen:
+            key = f"{rel}/{name}"
+        while key in seen:
             name = f'{p.stem} {tw}x{th} {len(seen)}.{ext}'
-        seen.add(name)
+            key = f"{rel}/{name}"
+        seen.add(key)
 
-        (out_root / name).write_bytes(data)
+        dest_dir = out_root / rel if rel else out_root
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        (dest_dir / name).write_bytes(data)
         written += 1
         note = "  <- second slot, name suffixed" if reused else ""
         if im.width < a["minW"] or im.height < a["minH"]:
@@ -422,15 +460,17 @@ def main():
         blank = blank_fraction(im.width, im.height, tw, th, mode)
         if blank > 0.8:
             note += f"  <- {blank*100:.0f}% BLANK, over Google's 80% guidance"
-        print(f'{p.name:<34} -> {a["label"]:<17} {tw}x{th} {mode:<4} '
-              f'{len(data)/1024:7.0f} KB  {name}{note}')
+        where = f"{rel}/" if rel else ""
+        print(f'{(where + p.name)[:40]:<40} -> {a["label"]:<15} {tw}x{th} {mode:<4} '
+              f'{len(data)/1024:6.0f} KB  {where}{name}{note}')
 
-    missing = uncovered_required(plan, assets)
     print("-" * 78)
-    print(f"{written} file(s) written to {out_root}")
-    if missing:
-        print("WARNING: nothing filled " + ", ".join(a["label"] for a in missing) +
-              " - Google requires it, so this set will not make a postable ad.")
+    print(f"{written} file(s) written to {out_root}"
+          + (f", across {len(groups)} folder(s)" if len(groups) > 1 else ""))
+    for rel, gone in missing.items():
+        print(f'WARNING: {rel or "(root)"} has nothing filling '
+              + ", ".join(a["label"] for a in gone)
+              + " - Google requires it, so that folder will not make a postable ad.")
 
 
 if __name__ == "__main__":

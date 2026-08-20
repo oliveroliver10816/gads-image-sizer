@@ -47,7 +47,10 @@ Two places where Google contradicts itself, both handled here:
 - The responsive-display **vertical** is listed on the
   [best-practices page](https://support.google.com/google-ads/answer/9823397) (9:16, 900 × 1600,
   minimum 0 images) and is **absent** from the
-  [specs page](https://support.google.com/google-ads/answer/17090561). It is optional either way.
+  [specs page](https://support.google.com/google-ads/answer/17090561).
+  **Editor sides with the specs page** — a 900 × 1600 file uploaded to a responsive display ad on
+  2026-08-20 came back with *"Your image dimensions appear to violate Google Ads Editorial
+  Guidelines"*. The slot is therefore **off by default**; `--include-916` turns it back on.
 - The responsive-display **square** is 600 × 600 on the specs page and 1200 × 1200 on two others.
   Recommended is not a ceiling, so this writes 1200 × 1200.
 
@@ -64,7 +67,10 @@ images is naturally square.
 - **Filenames are kept exactly.** A size is appended only when one image has to fill two slots
   (which happens if you hand it fewer images than Google requires), because otherwise two files
   would overwrite each other. The extension becomes `.png` when the output carries transparency.
-- **The folder keeps its name.** One flat folder, named after the folder you dropped in.
+- **The folder tree comes back exactly as it went in.** Drop 20 folders and you get 20 folders back,
+  same names, same nesting, each file where it started. Loose files stay at the top level.
+- **Each folder is planned on its own**, because each one is its own ad. Pooling them would let one
+  folder's square stand in for another's, and the second ad would go up without one.
 - **Sides are transparent by default** — the image is scaled to fit and the leftover space is left
   clear. Nothing is cropped, nothing is boxed in.
 - **No metadata is written.** No EXIF, no ICC profile, no PNG text chunks, no dpi — proved by a test
@@ -82,7 +88,8 @@ pip install Pillow
 python3 gads_resize.py ./my-ads
 ```
 
-Output lands in `./my-ads/my-ads/` — one flat folder that keeps the name, with your own filenames.
+Output lands in `./my-ads/my-ads/`, mirroring whatever tree you handed it, with your own filenames.
+Subfolders are always walked.
 
 | Flag | Default | What it does |
 |---|---|---|
@@ -91,9 +98,9 @@ Output lands in `./my-ads/my-ads/` — one flat folder that keeps the name, with
 | `--pad transparent\|auto\|white\|black\|#rrggbb` | `transparent` | `auto` samples the image's own edge colour |
 | `--format auto\|png\|jpg` | `auto` | `auto` writes PNG, which transparency needs |
 | `--only detect\|image\|logo\|all` | `detect` | `detect` sends files named `*logo*` to the logo slots |
+| `--include-916` | off | also build the responsive-display 9:16 vertical (see below) |
 | `--every-size` | off | every size from every image, size appended to each name |
 | `--no-upscale` | off | never enlarge; write the biggest valid size that fits honestly |
-| `--recursive` | off | walk subfolders |
 | `--out DIR` | `<folder>/<folder name>` | somewhere else |
 | `--check` | — | report what Editor would say, write nothing |
 

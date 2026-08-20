@@ -81,6 +81,28 @@ added.
 - Preview cards sit on a **checkerboard** so transparent padding reads as transparent, not black.
 - `--every-size` / the "Build every size from every image" checkbox restores the old behaviour.
 
+⭐⭐ **FOLDER TREE PRESERVED (his 3rd pass, 2026-08-20):** *"IF I'M UPLOADING 5-10-20 FOLDERS, i WANT
+THAT THE WAY I UPLODED FILES, SAME WAY THEY ARE DOWNLOADED IN SAME STRUCTURE"*. Every file carries the
+directory it sat in, through all three intake routes (`webkitRelativePath`, the drag-and-drop
+`webkitGetAsEntry` walk, and a recursive crawl of the `showDirectoryPicker` handle — ⚠️ the last one
+only read TOP-LEVEL files before). Output, ZIP and folder-write all mirror the tree.
+⭐ **Planning is PER FOLDER, not across the drop** — each folder is its own ad, so each is covered on
+its own. Pooling them lets one folder's square stand in for another's and the second ad posts without
+one; both suites test exactly that, and a deliberate "pool everything" break is caught.
+⚠️ A folder holding only logos is not warned about as a missing ad set.
+
+🛑 **THE 9:16 RDA VERTICAL IS NOW OFF BY DEFAULT — real-world evidence beat the doc.** Bob uploaded 5
+of our files and 3 came back flagged *"Your image dimensions appear to violate Google Ads Editorial
+Guidelines"* (prnt.sc/ImjT6XGjEkfG). One of the three was **`trend-navigator.png` at 900×1600** — the
+exact 9:16 slot that lives ONLY on the best-practices page and is absent from the specs page. **Editor
+enforces the specs page.** The slot stays in the spec (Google does document it) but is excluded from
+what gets built; `--include-916` / the "Also build the 9:16 vertical" checkbox turns it on.
+⚠️ **The other two flagged files were 1200×628 and 1200×1200 — canonical sizes — so 9:16 does NOT
+explain them, and I do not know what does.** Do not claim otherwise. The white bars in those Editor
+thumbnails are the square CARD, not our padding — I nearly mis-read them as padding. Asked Bob for the
+"Show violations" text, which is the ground truth and one click away. Bob's own guess was transparency;
+plausible but unproven, and the cheap A/B is to re-export one file with padding set to Match edge.
+
 - **`index.html`** — the panel. One self-contained file, no server, no build, works offline. Shows
   the assignment (`→ Vertical 900×1600`) on each source row **before** anything is written, plus a
   header count and a warning when a required slot would go unfilled.
@@ -136,8 +158,8 @@ See memory [[google-ads-image-creative-rules]] — the button ruling was already
 
 ## Tests
 
-`test_spec_sync.py` (3-way spec identity + ratio self-consistency) · `test_resize.py` 62 checks ·
-`test_panel.py` 127 checks in a real browser, decoding every produced image and unzipping the ZIP ·
+`test_spec_sync.py` (3-way spec identity + ratio self-consistency) · `test_resize.py` 73 checks ·
+`test_panel.py` 135 checks in a real browser, decoding every produced image and unzipping the ZIP ·
 `test_specs_page.py` 19 checks (contrast, overflow at 3 widths, dead links, console errors).
 **All four green.** Every one was proved to fail by deliberately breaking the thing it guards.
 

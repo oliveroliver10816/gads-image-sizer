@@ -16,6 +16,8 @@ sys.path.insert(0, str(ROOT))
 import gads_resize as G
 
 FIELDS = ("key", "group", "label", "ratio", "w", "h", "minW", "minH", "required")
+# Slots Google documents but that we do not build unless asked.
+OFF = {("rda", "vertical")}
 fails = []
 
 
@@ -29,7 +31,16 @@ def from_json():
 
 
 def from_python():
-    return G.MAX_FILE_BYTES, {k: norm(G.assets_for(k)) for k in G.SPEC}
+    return G.MAX_FILE_BYTES, {k: norm(G.assets_for(k, include_all=True)) for k in G.SPEC}
+
+
+def from_html_raw():
+    html = (ROOT / "index.html").read_text()
+    start = html.index("const SPEC = {")
+    end = html.index("\n};", start) + 3
+    src = html[start:end] + "\nconsole.log(JSON.stringify({spec:SPEC}));"
+    return json.loads(subprocess.run(["node", "-e", src], capture_output=True,
+                                     text=True, check=True).stdout)
 
 
 def from_html():
@@ -100,6 +111,25 @@ def main():
         fails.append("Performance Max vertical must be 4:5, it has no 9:16 image asset")
     if j[0] != 5242880:
         fails.append("max file size is not 5120 KB")
+
+    # The off-by-default set has to agree in all three places, or the CLI and the
+    # panel would build different sets of files from the same spec.
+    jd = json.loads((ROOT / "specs.json").read_text())
+    json_off = {(c, a["key"]) for c, v in jd["campaigns"].items()
+                for a in v["assets"] if a.get("offByDefault")}
+    if json_off != OFF:
+        fails.append(f"specs.json off-by-default is {sorted(json_off)}, expected {sorted(OFF)}")
+    if G.OFF_BY_DEFAULT != OFF:
+        fails.append(f"gads_resize.py off-by-default is {sorted(G.OFF_BY_DEFAULT)}")
+    html_off = set()
+    for c, v in from_html_raw()["spec"].items():
+        for a in v["assets"]:
+            if a.get("offByDefault"):
+                html_off.add((c, a["key"]))
+    if html_off != OFF:
+        fails.append(f"index.html off-by-default is {sorted(html_off)}, expected {sorted(OFF)}")
+    if [a["key"] for a in G.assets_for("rda")] == [a["key"] for a in G.assets_for("rda", True)]:
+        fails.append("assets_for() is not actually filtering the off-by-default slot")
 
     if fails:
         print("SPEC SYNC FAILED")

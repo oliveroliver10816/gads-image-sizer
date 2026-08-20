@@ -168,6 +168,8 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
       <div class="pills" id="fmt"></div>
       <p class="hint">Auto writes PNG, which is what transparent sides need and what keeps text sharp. It only drops to JPEG if PNG breaks the 5120 KB ceiling, and JPEG has no transparency, so the sides go white.</p>
     </div>
+    <label class="chk" id="w916row" hidden><input type="checkbox" id="inc916"> Also build the 9:16 vertical</label>
+    <p class="hint" id="w916hint" hidden>Google documents 900 × 1600 for responsive display on one page and leaves it off another. Editor follows the second one and warns on it, so it is off unless you ask.</p>
     <label class="chk"><input type="checkbox" id="every"> Build every size from every image</label>
     <p class="hint">Off: one image out per image in, each converted to the Google size it fits best, with every slot covered. On: the old behaviour, every size from every image, with the size added to each filename.</p>
     <label class="chk"><input type="checkbox" id="noup"> Never enlarge a small image</label>
@@ -235,11 +237,11 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
 const MAX_BYTES = 5242880;                 /* "5120 KB" */
 const SPEC = {
   rda: { label:"Responsive Display Ad",
-    note:"Google contradicts itself here: the specs page lists only 1.91:1 and 1:1, the best-practices page adds Vertical 9:16 at 900 × 1600 and says responsive display ads take images “in 3 aspect ratios: horizontal, square, and vertical”. Vertical is optional. Note it is 9:16 here, NOT the 4:5 Performance Max uses — a 4:5 file matches no responsive display slot and Editor answers “Invalid Image. To post, use a different image.”",
+    note:"Google contradicts itself here: the specs page lists only 1.91:1 and 1:1, the best-practices page adds Vertical 9:16 at 900 × 1600. Editor sides with the specs page and warns on a 900 × 1600 file, so the vertical is OFF by default. Note it is 9:16 here, NOT the 4:5 Performance Max uses — a 4:5 file matches no responsive display slot and Editor answers “Invalid Image. To post, use a different image.”",
     assets:[
       {key:"horizontal",     group:"image",label:"Horizontal",     ratio:"1.91:1",w:1200,h:628, minW:600,minH:314,required:true},
       {key:"square",         group:"image",label:"Square",         ratio:"1:1",   w:1200,h:1200,minW:300,minH:300,required:true},
-      {key:"vertical",       group:"image",label:"Vertical",       ratio:"9:16",  w:900, h:1600,minW:600,minH:1067,required:false},
+      {key:"vertical",       group:"image",label:"Vertical",       ratio:"9:16",  w:900, h:1600,minW:600,minH:1067,required:false,offByDefault:true},
       {key:"logo_square",    group:"logo", label:"Square logo",    ratio:"1:1",   w:1200,h:1200,minW:128,minH:128,required:false},
       {key:"logo_horizontal",group:"logo", label:"Horizontal logo",ratio:"4:1",   w:1200,h:300, minW:512,minH:128,required:false}]},
   pmax:{ label:"Performance Max",
@@ -274,7 +276,7 @@ const MODE_HINT = {
   blur:"Keeps every pixel and fills the leftover space with a blown-up blurred copy of the image, the way YouTube does."
 };
 
-const S = { camp:"rda", which:"detect", mode:"fit", pad:"transparent", fmt:"auto", noup:false,
+const S = { camp:"rda", which:"detect", mode:"fit", pad:"transparent", fmt:"auto", noup:false, include916:false,
             everySize:false, folderName:"", files:[], outs:[], busy:false, dirHandle:null };
 const $ = s => document.querySelector(s);
 const el = (t,c,x) => { const n=document.createElement(t); if(c)n.className=c; if(x!=null)n.textContent=x; return n; };
@@ -298,6 +300,8 @@ function paintControls(){
   pills($("#pad"), [["transparent","Transparent"],["auto","Match edge"],["white","White"],["black","Black"],["custom","Custom"]], ()=>S.pad, v=>S.pad=v);
   pills($("#fmt"), [["auto","Auto"],["png","PNG"],["jpg","JPEG"]], ()=>S.fmt, v=>S.fmt=v);
   $("#modehint").textContent = MODE_HINT[S.mode];
+  const has916 = SPEC[S.camp].assets.some(a=>a.offByDefault);
+  $("#w916row").hidden = !has916; $("#w916hint").hidden = !has916;
   $("#camplabel").textContent = "· " + SPEC[S.camp].label;
   $("#specnote").textContent = SPEC[S.camp].note;
   const tb=$("#spectable"); tb.innerHTML="";
@@ -308,24 +312,31 @@ function paintControls(){
     tr.appendChild(el("td","n",a.w+" × "+a.h));
     tr.appendChild(el("td","m",a.minW+" × "+a.minH));
     const td=el("td");
-    td.appendChild(el("span","req"+(a.required?"":" no"), a.required?"REQ":"opt"));
+    td.appendChild(el("span","req"+(a.required?"":" no"),
+      a.required ? "REQ" : (a.offByDefault && !S.include916 ? "off" : "opt")));
+    if(a.offByDefault && !S.include916) tr.style.opacity=".55";
     tr.appendChild(td);
     tb.appendChild(tr);
   }
 }
 $("#noup").onchange = e => S.noup = e.target.checked;
 $("#every").onchange = e => { S.everySize = e.target.checked; paintSources(); };
+$("#inc916").onchange = e => { S.include916 = e.target.checked; paintControls(); paintSources(); };
 $("#padcolor").oninput = () => { S.pad="custom"; paintControls(); };
 
 /* ----------------------------------------------------------- intake ----- */
 const OK_EXT = /\.(jpe?g|png|webp|gif|bmp|tiff?|avif)$/i;
-async function addFiles(list){
-  for(const f of list){
+/* `dir` is where the file sat inside the folder that was handed in, "" for the
+   top level.  The whole point of keeping it is that the output tree matches the
+   input tree, and that each folder is covered as its own set of assets. */
+async function addFiles(list, dirs){
+  for(let k=0;k<list.length;k++){
+    const f=list[k], dir=(dirs && dirs[k]) || "";
     if(!OK_EXT.test(f.name) && !String(f.type||"").startsWith("image/")) continue;
-    if(S.files.some(x=>x.name===f.name && x.file.size===f.size)) continue;
+    if(S.files.some(x=>x.name===f.name && x.dir===dir && x.file.size===f.size)) continue;
     try{
       const bmp = await createImageBitmap(f, {imageOrientation:"from-image"});
-      S.files.push({name:f.name, file:f, bmp, w:bmp.width, h:bmp.height, thumb:thumbURL(bmp)});
+      S.files.push({name:f.name, dir, file:f, bmp, w:bmp.width, h:bmp.height, thumb:thumbURL(bmp)});
     }catch(e){ console.warn("could not decode", f.name, e); }
   }
   paintSources();
@@ -337,13 +348,17 @@ function thumbURL(bmp){
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   return c.toDataURL("image/png");
 }
-async function walk(entry, out){
-  if(entry.isFile){ await new Promise(r=>entry.file(f=>{out.push(f);r();}, r)); return; }
+async function walk(entry, out, dirs, prefix){
+  if(entry.isFile){
+    await new Promise(r=>entry.file(f=>{ out.push(f); dirs.push(prefix); r(); }, r));
+    return;
+  }
   const rd=entry.createReader();
+  const next = prefix ? prefix+"/"+entry.name : "";   // the dropped root is not part of the path
   for(;;){
     const batch=await new Promise(r=>rd.readEntries(r, ()=>r([])));
     if(!batch.length) break;
-    for(const e of batch) await walk(e,out);
+    for(const e of batch) await walk(e, out, dirs, next);
   }
 }
 const drop=$("#drop");
@@ -351,15 +366,18 @@ drop.addEventListener("dragover", e=>{e.preventDefault();drop.classList.add("ove
 drop.addEventListener("dragleave", ()=>drop.classList.remove("over"));
 drop.addEventListener("drop", async e=>{
   e.preventDefault(); drop.classList.remove("over");
-  const items=[...(e.dataTransfer.items||[])], out=[];
+  const items=[...(e.dataTransfer.items||[])], out=[], dirs=[];
   const entries=items.map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
   if(entries.length){
     const dir=entries.find(en=>!en.isFile);
     if(dir) S.folderName = dir.name;
-    for(const en of entries) await walk(en,out);
+    for(const en of entries){
+      if(en.isFile) await walk(en, out, dirs, "");
+      else await walk(en, out, dirs, en === dir ? "" : en.name);
+    }
   }
-  else out.push(...e.dataTransfer.files);
-  addFiles(out);
+  else { out.push(...e.dataTransfer.files); dirs.push(...out.map(()=>"")); }
+  addFiles(out, dirs);
 });
 drop.onclick = e => { if(e.target.tagName!=="BUTTON") $("#fileInput").click(); };
 drop.onkeydown = e => { if(e.key==="Enter"||e.key===" "){e.preventDefault();$("#fileInput").click();} };
@@ -376,9 +394,15 @@ $("#pickFolder").onclick = async e => {
   try{ dir = await window.showDirectoryPicker({mode:"readwrite"}); }
   catch(err){ return; }                        /* the user cancelled */
   S.dirHandle = dir; S.folderName = dir.name;
-  const files=[];
-  for await (const h of dir.values()) if(h.kind==="file") files.push(await h.getFile());
-  await addFiles(files);
+  const files=[], dirs=[];
+  const crawl = async (handle, prefix) => {
+    for await (const h of handle.values()){
+      if(h.kind==="file"){ files.push(await h.getFile()); dirs.push(prefix); }
+      else if(h.name !== dir.name) await crawl(h, prefix ? prefix+"/"+h.name : h.name);
+    }
+  };
+  await crawl(dir, "");
+  await addFiles(files, dirs);
   $("#status").textContent = 'folder "'+dir.name+'" opened, results can be saved back into it';
   paintSources();
 };
@@ -392,7 +416,10 @@ $("#saveDir").onclick = async () => {
   try{
     const root = await S.dirHandle.getDirectoryHandle(S.dirHandle.name, {create:true});
     for(const o of S.outs){
-      const fh  = await root.getFileHandle(o.name, {create:true});
+      let here = root;
+      for(const part of (o.dir ? o.dir.split("/") : []))
+        here = await here.getDirectoryHandle(part, {create:true});
+      const fh  = await here.getFileHandle(o.name, {create:true});
       const w   = await fh.createWritable();
       await w.write(o.blob);
       await w.close();
@@ -405,12 +432,16 @@ $("#saveDir").onclick = async () => {
   }
   $("#saveDir").disabled = false;
 };
-$("#fileInput").onchange = e => { addFiles([...e.target.files]); e.target.value=""; };
+$("#fileInput").onchange = e => { const l=[...e.target.files]; addFiles(l, l.map(()=>"")); e.target.value=""; };
 $("#dirInput").onchange  = e => {
   const list=[...e.target.files];
   const rel=list[0] && list[0].webkitRelativePath;
   if(rel) S.folderName = rel.split("/")[0];
-  addFiles(list); e.target.value="";
+  const dirs=list.map(f=>{
+    const parts=(f.webkitRelativePath||"").split("/");
+    return parts.slice(1,-1).join("/");        // drop the root name and the filename
+  });
+  addFiles(list, dirs); e.target.value="";
 };
 $("#clear").onclick = () => {
   for(const o of S.outs) URL.revokeObjectURL(o.url);
@@ -420,7 +451,7 @@ $("#clear").onclick = () => {
 
 /* ----------------------------------------------------------- verdict ---- */
 function verdict(f){
-  for(const a of SPEC[S.camp].assets){
+  for(const a of liveAssets()){
     const rt=a.w/a.h;
     if(Math.abs(f.w/f.h - rt) <= 0.01*rt)
       return (f.w>=a.minW && f.h>=a.minH)
@@ -440,17 +471,13 @@ function paintSources(){
   $("#actionbar").hidden = S.files.length===0;
   $("#empty").hidden = S.files.length>0;
   list.innerHTML="";
-  const assets=SPEC[S.camp].assets;
-  const plan = S.files.length
-    ? (S.everySize
-        ? S.files.flatMap((f,i)=>eligibleSlots(f.name,assets).map(a=>({i,a,reused:false})))
-        : assignSlots(S.files, assets))
-    : [];
+  const assets=liveAssets();
+  const plan = S.files.length ? planFor(S.files, assets, S.everySize) : [];
   S.files.forEach((f,i)=>{
     const row=el("div","src");
     const img=el("img"); img.src=f.thumb; img.alt=""; row.appendChild(img);
     const m=el("div","meta");
-    m.appendChild(el("div","nm",f.name));
+    m.appendChild(el("div","nm",(f.dir ? f.dir+"/" : "")+f.name));
     m.appendChild(el("div","dm", f.w+" × "+f.h+"  ·  "+(f.w/f.h).toFixed(3)+":1  ·  "+(f.file.size/1024).toFixed(0)+" KB"));
     const v=verdict(f);
     m.appendChild(el("span","tag "+(v.ok?"ok":"bad"), v.txt));
@@ -465,10 +492,12 @@ function paintSources(){
     row.appendChild(x);
     list.appendChild(row);
   });
-  const miss = uncoveredRequired(plan, assets);
+  const miss = missingByDir(plan, S.files, assets).flatMap(m=>m.gone);
   $("#counts").innerHTML = S.files.length
     ? "<b>"+S.files.length+"</b> in · <b>"+plan.length+"</b> out"
-      + (S.folderName ? ' · folder <b>'+S.folderName+'</b>' : "")
+      + (S.folderName ? ' · <b>'+S.folderName+'</b>' : "")
+      + (new Set(S.files.map(f=>f.dir)).size>1
+          ? ' · <b>'+new Set(S.files.map(f=>f.dir)).size+'</b> folders' : "")
       + (miss.length ? ' · <b style="color:var(--warn)">no '+miss.map(a=>a.label).join(", ")+'</b>' : "")
     : "no files";
 }
@@ -507,6 +536,7 @@ function pickMode(group,sw,sh,tw,th){
   if(retained(sw,sh,tw,th)>=CROP_FLOOR) return "crop";
   return group==="logo" ? "pad" : "blur";
 }
+const liveAssets = () => SPEC[S.camp].assets.filter(a => !a.offByDefault || S.include916);
 function eligibleSlots(name, assets){
   const isLogo=/logo/i.test(name);
   const want = S.which==="all" ? ["image","logo"]
@@ -546,6 +576,37 @@ function assignSlots(files, assets){
   }
   const out=[...assigned.entries()].sort((x,y)=>x[0]-y[0]).map(([i,a])=>({i,a,reused:false}));
   return out.concat(extra.map(e=>({i:e.i, a:e.a, reused:true})));
+}
+/* Each folder is its own set of assets, so each folder is covered on its own.
+   Pooling them would let one folder's square stand in for another's, and the
+   second ad would go up without one. */
+function planFor(files, assets, everySize){
+  const byDir=new Map();
+  files.forEach((f,i)=>{ if(!byDir.has(f.dir)) byDir.set(f.dir,[]); byDir.get(f.dir).push(i); });
+  const out=[];
+  for(const [dir, idxs] of byDir){
+    const sub = everySize
+      ? idxs.flatMap(i=>eligibleSlots(files[i].name,assets).map(a=>({i,a,reused:false})))
+      : assignSlots(idxs.map(i=>files[i]), assets).map(j=>({i:idxs[j.i], a:j.a, reused:j.reused}));
+    out.push(...sub.map(j=>({...j, dir})));
+  }
+  return out;
+}
+function missingByDir(plan, files, assets){
+  const byDir=new Map();
+  for(const j of plan){
+    if(!byDir.has(j.dir)) byDir.set(j.dir,new Set());
+    byDir.get(j.dir).add(j.a.key);
+  }
+  const out=[];
+  for(const [dir, keys] of byDir){
+    // a folder of nothing but logos was never going to be an ad set
+    const creative = plan.some(j=>j.dir===dir &&
+      eligibleSlots(files[j.i].name, assets).some(a=>a.group==="image"));
+    const gone = assets.filter(a=>a.required && !keys.has(a.key));
+    if(gone.length && creative) out.push({dir, gone});
+  }
+  return out;
 }
 function uncoveredRequired(plan, assets){
   const filled=new Set(plan.map(p=>p.a.key));
@@ -616,27 +677,28 @@ $("#go").onclick = async () => {
   S.busy=true; $("#go").disabled=true; $("#zip").disabled=true;
   for(const o of S.outs) URL.revokeObjectURL(o.url);
   S.outs=[];
-  const assets=SPEC[S.camp].assets;
-  const plan = S.everySize
-    ? S.files.flatMap((f,i)=>eligibleSlots(f.name,assets).map(a=>({i,a,reused:false})))
-    : assignSlots(S.files, assets);
+  const assets=liveAssets();
+  const plan = planFor(S.files, assets, S.everySize);
   const p=$("#prog"); p.hidden=false; p.max=plan.length; p.value=0;
   const seen=new Set();
   for(const job of plan){
     const o = await buildOne(S.files[job.i], job.a, null, job.reused);
+    o.dir = job.dir;
     let n=o.name, k=2;
-    while(seen.has(n)){ n=o.stem+" "+o.tw+"x"+o.th+(k>2?" "+k:"")+"."+o.ext; k++; }
-    seen.add(n); o.name=n;
+    while(seen.has(o.dir+"/"+n)){ n=o.stem+" "+o.tw+"x"+o.th+(k>2?" "+k:"")+"."+o.ext; k++; }
+    seen.add(o.dir+"/"+n); o.name=n;
     S.outs.push(o);
     p.value=S.outs.length;
     $("#status").textContent=S.outs.length+" / "+plan.length;
     if(S.outs.length%4===0) await new Promise(r=>setTimeout(r));
   }
   p.hidden=true;
-  const missing=uncoveredRequired(plan, assets);
+  const missing=missingByDir(plan, S.files, assets);
+  const folders=new Set(plan.map(j=>j.dir)).size;
   $("#status").textContent = plan.length+" file(s) ready"
-    + (missing.length ? " — nothing filled "+missing.map(a=>a.label).join(", ")
-                        +", which Google requires" : "")
+    + (folders>1 ? " across "+folders+" folders" : "")
+    + (missing.length ? " — " + missing.map(m=>(m.dir||"the top level")+" has no "
+        + m.gone.map(a=>a.label).join(", ")).join("; ") + ", which Google requires" : "")
     + ", and nothing left this machine";
   $("#status").style.color = missing.length ? "var(--warn)" : "";
   S.busy=false; $("#go").disabled=false; $("#zip").disabled=false;
@@ -658,7 +720,7 @@ function paintOuts(){
     t.appendChild(el("span",null,o.asset.label));
     t.appendChild(el("em",null,o.tw+"×"+o.th));
     info.appendChild(t);
-    info.appendChild(el("div","s",o.file.name));
+    info.appendChild(el("div","s",(o.dir ? o.dir+"/" : "")+o.name));
     info.appendChild(el("div","s",o.ext.toUpperCase()+" · "+(o.blob.size/1024).toFixed(0)+" KB · "+o.mode));
     c.appendChild(info);
     if(o.soft) c.appendChild(el("div","soft",o.soft));
@@ -716,8 +778,9 @@ $("#zip").onclick = async () => {
   const seen=new Set(), files=[];
   const dir = S.folderName || "google-ready";
   for(const o of S.outs){
-    let n=dir+"/"+o.name, k=2;
-    while(seen.has(n)) n=dir+"/"+o.name.replace(/(\.\w+)$/,"-"+(k++)+"$1");
+    const sub = dir + (o.dir ? "/"+o.dir : "");
+    let n=sub+"/"+o.name, k=2;
+    while(seen.has(n)) n=sub+"/"+o.name.replace(/(\.\w+)$/,"-"+(k++)+"$1");
     seen.add(n);
     files.push({name:n, data:new Uint8Array(await o.blob.arrayBuffer())});
   }
@@ -727,8 +790,8 @@ $("#zip").onclick = async () => {
 };
 
 paintControls(); paintSources();
-window.__t = {SPEC, MAX_BYTES, CROP_FLOOR, BLANK_CEILING, retained, blankFraction,
-              assignSlots, eligibleSlots, fitScore, uncoveredRequired, pickMode, shrinkToNative, crc32, makeZip, safe, S,
+window.__t = {SPEC, MAX_BYTES, CROP_FLOOR, BLANK_CEILING, retained, blankFraction, liveAssets,
+              assignSlots, eligibleSlots, fitScore, uncoveredRequired, planFor, missingByDir, pickMode, shrinkToNative, crc32, makeZip, safe, S,
               buildOne, addFiles, verdict, groupsFor, draw, edgeColour, paintControls, paintSources, paintOuts};
 </script>
 </body>

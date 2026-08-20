@@ -18,7 +18,7 @@
   "campaigns": {
     "rda": {
       "label": "Responsive Display Ad",
-      "note": "Google contradicts itself here. The specs-and-format-requirements page lists only 1.91:1 and 1:1 images; the best-practices page lists a THIRD image shape, Vertical 9:16 at 900 x 1600, and says outright: \"Responsive display ads let you upload up to 15 images in 3 aspect ratios: horizontal, square, and vertical.\" Vertical is optional there (minimum 0 images). Note the vertical here is 9:16, NOT the 4:5 that Performance Max uses.",
+      "note": "Google contradicts itself here. The specs-and-format-requirements page lists only 1.91:1 and 1:1 images; the best-practices page adds Vertical 9:16 at 900 x 1600 and says \"Responsive display ads let you upload up to 15 images in 3 aspect ratios: horizontal, square, and vertical.\" Editor sides with the specs page and warns on a 9:16 file, so the vertical is OFF by default here. Note it is 9:16, NOT the 4:5 that Performance Max uses.",
       "assets": [
         {
           "key": "horizontal",
@@ -56,7 +56,8 @@
           "minH": 1067,
           "required": false,
           "qty": "0-15, recommended 5-10 per ratio",
-          "docNote": "Listed on the best-practices page (answer/9823397) and absent from the specs page (answer/17090561)."
+          "docNote": "Listed on the best-practices page (answer/9823397) and absent from the specs page (answer/17090561). Google Ads Editor enforces the specs page: a 900x1600 file uploaded to a responsive display ad on 2026-08-20 came back with \"Your image dimensions appear to violate Google Ads Editorial Guidelines\". Off by default.",
+          "offByDefault": true
         },
         {
           "key": "logo_square",

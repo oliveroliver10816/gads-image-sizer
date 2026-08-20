@@ -74,8 +74,8 @@ async (payload) => {
     for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     return new File([arr], p.name, { type: p.type });
   });
-  await window.__t.addFiles(files);
-  return window.__t.S.files.map(f => ({ name: f.name, w: f.w, h: f.h,
+  await window.__t.addFiles(files, payload.map(p => p.dir || ""));
+  return window.__t.S.files.map(f => ({ name: f.name, dir: f.dir, w: f.w, h: f.h,
                                         verdict: window.__t.verdict(f) }));
 }
 """
@@ -88,7 +88,7 @@ async () => {
     out.push({ key:o.asset.key, label:o.asset.label, want_w:o.asset.w, want_h:o.asset.h,
                tw:o.tw, th:o.th, aw:bmp.width, ah:bmp.height, bytes:o.blob.size,
                ext:o.ext, mode:o.mode, name:o.name, folder:o.folder,
-               src:o.file.name, soft:o.soft });
+               src:o.file.name, dir:o.dir, soft:o.soft });
     bmp.close();
   }
   return out;
@@ -114,8 +114,9 @@ async () => {
   const files = [];
   const seen = new Set();
   for (const o of window.__t.S.outs) {
-    let n = o.folder + "/" + o.name, k = 2;
-    while (seen.has(n)) n = o.folder + "/" + o.name.replace(/(\\.\\w+)$/, "-" + (k++) + "$1");
+    const sub = o.folder + (o.dir ? "/" + o.dir : "");
+    let n = sub + "/" + o.name, k = 2;
+    while (seen.has(n)) n = sub + "/" + o.name.replace(/(\\.\\w+)$/, "-" + (k++) + "$1");
     seen.add(n);
     files.push({ name:n, data:new Uint8Array(await o.blob.arrayBuffer()) });
   }
@@ -205,7 +206,7 @@ def run():
     for name in ["referrer-analysis.png", "photo.jpg", "brand-logo.png",
                  "already-valid.png", "quang-cao-về.png", "tiny.png"]:
         p = FIX / name
-        payload.append({"name": name,
+        payload.append({"name": name, "dir": "",
                         "type": "image/png" if name.endswith(".png") else "image/jpeg",
                         "b64": base64.b64encode(p.read_bytes()).decode()})
 
@@ -387,6 +388,51 @@ def run():
         ok(("vertical", 960, 1200) in sizes, "Demand Gen is missing the 4:5 vertical")
         ok(len(douts) == 6, f"Demand Gen should also give 6 files out, got {len(douts)}")
 
+        # ---- a nested drop comes back with the same tree ---------------
+        pg.evaluate("() => [...document.querySelectorAll('#camp button')]"
+                    ".find(b => b.textContent.includes('Responsive')).click()")
+        pg.click("#clear")
+        pg.evaluate("() => { window.__t.S.folderName = 'campaign'; }")
+        tree = []
+        for name, d in [("wide.png", "ad-1"), ("tall.png", "ad-1"),
+                        ("hero.png", "ad-2"), ("second.png", "ad-2"),
+                        ("brand-logo.png", "brand/logos"), ("top.png", "")]:
+            src = {"wide.png": "photo.jpg", "tall.png": "referrer-analysis.png",
+                   "hero.png": "photo.jpg", "second.png": "already-valid.png",
+                   "brand-logo.png": "brand-logo.png", "top.png": "photo.jpg"}[name]
+            tree.append({"name": name, "dir": d,
+                         "type": "image/png" if name.endswith(".png") else "image/jpeg",
+                         "b64": base64.b64encode((FIX / src).read_bytes()).decode()})
+        got = pg.evaluate(PUT_FILES, tree)
+        ok([g["dir"] for g in got] == ["ad-1", "ad-1", "ad-2", "ad-2", "brand/logos", ""],
+           f'folder paths were lost on intake: {[g["dir"] for g in got]}')
+        pg.click("#go")
+        pg.wait_for_function("() => !window.__t.S.busy && window.__t.S.outs.length > 0", timeout=180000)
+        touts = pg.evaluate(READ_OUTS)
+        paths = sorted((o["dir"] + "/" if o["dir"] else "") + o["name"] for o in touts)
+        ok(paths == ["ad-1/tall.png", "ad-1/wide.png", "ad-2/hero.png", "ad-2/second.png",
+                     "brand/logos/brand-logo.png", "top 1200x1200.png", "top.png"],
+           f"the tree was not mirrored: {paths}")
+
+        # each folder covered on its own, which is the whole reason to plan per folder
+        for sub in ("ad-1", "ad-2"):
+            keys = {o["key"] for o in touts if o["dir"] == sub}
+            ok({"horizontal", "square"} <= keys, f"{sub} is not independently covered: {keys}")
+
+        zt = zipfile.ZipFile(io.BytesIO(base64.b64decode(pg.evaluate(ZIP_B64))))
+        ok(sorted(zt.namelist()) == ["campaign/" + p for p in paths],
+           f"the ZIP did not mirror the tree: {sorted(zt.namelist())}")
+
+        # ---- the 9:16 vertical is off unless asked for -----------------
+        ok(all(o["key"] != "vertical" for o in touts),
+           "the responsive-display 9:16 vertical was built without being asked for")
+        live = pg.evaluate("() => window.__t.liveAssets().map(a => a.key)")
+        ok("vertical" not in live, f"9:16 is not off by default: {live}")
+        pg.check("#inc916")
+        live = pg.evaluate("() => window.__t.liveAssets().map(a => a.key)")
+        ok("vertical" in live, f"the 9:16 toggle did not switch it on: {live}")
+        pg.uncheck("#inc916")
+
         # ---- the every-size escape hatch still works ------------------
         pg.evaluate("() => [...document.querySelectorAll('#camp button')]"
                     ".find(b => b.textContent.includes('Responsive')).click()")
@@ -394,7 +440,9 @@ def run():
         pg.click("#go")
         pg.wait_for_function("() => !window.__t.S.busy && window.__t.S.outs.length > 0", timeout=180000)
         eouts = pg.evaluate(READ_OUTS)
-        ok(len(eouts) == 17, f"every-size should rebuild all 17 files, got {len(eouts)}")
+        want = pg.evaluate("() => window.__t.planFor(window.__t.S.files, "
+                           "window.__t.liveAssets(), true).length")
+        ok(len(eouts) == want, f"every-size should rebuild {want} files, got {len(eouts)}")
         ok(len({o["name"] for o in eouts}) == len(eouts),
            "every-size produced duplicate filenames, which would overwrite")
         pg.uncheck("#every")
