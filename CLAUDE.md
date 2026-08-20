@@ -52,15 +52,42 @@ write 1200 × 1200, which satisfies both. Both contradictions are stated on the 
 
 ## What was built
 
-- **`index.html`** — the panel. One self-contained file, no server, no build, works offline.
-  Drop files or a folder → per-file verdict ("already valid · Horizontal" / "matches no … slot") →
-  Resize everything → per-image download or a ZIP with **one folder per asset slot** (which is what
-  Editor's picker wants). Campaign-type switch, four fit modes, padding colour, format, no-upscale.
-  Per-card crop/pad/blur override so a bad crop is one click to fix.
-- **`gads_resize.py`** — same logic for a folder. `--check` reports what Editor would say and
-  writes nothing. Output to `<folder>/google-ready/<asset>_<size>/`.
-- **`specs.html`** — the diagnosis, the three spec tables with source links, the corrected ChatGPT
-  row, the creative-policy quotes, and how to prompt an image model so the output is resizable.
+**Output model, rebuilt 2026-08-20 on Bob's second pass — his words, kept literally:**
+*"The file names must remain same always !! the folder name must remain same … I only need 5-6
+images at max … default must be Transparent sides … i don't need 3 folders, but just 1 folder which
+has those 4-5-6 images that are BEST sorted"* and *"I need all 5 sizes, whichever image fits best in
+that resolution … I don't want each image to be converted to all sizes, but since we're drawing all
+sizes, the nearest BEST size must be used to convert our image into it."*
+
+⭐ **One image in, one image out.** `assign_slots` / `assignSlots` gives every slot the image that
+fits it best, **required slots first** so they get the pick, then any leftover image goes to its own
+nearest shape. An **optional** slot is skipped rather than filled past Google's own 80% blank line.
+⚠️ **Coverage is the load-bearing part**: five landscapes must still yield a square, or the ad cannot
+post. Both suites test exactly that case — an earlier version passed only because the fixture set
+happened to cover naturally, and a deliberate break slipped through until a same-shape fixture was
+added.
+- **Filenames survive untouched.** A size is appended only when one image must fill two slots, or
+  the files would overwrite each other. Extension becomes `.png` when transparency is carried.
+- **One flat folder, keeping the source folder's name** — CLI writes `<folder>/<folder name>/`, the
+  ZIP holds one folder of that name, and the browser's write-back does the same. Writing into the
+  folder itself would overwrite the originals, since the names are identical.
+- **Defaults are now `--mode fit` + `--pad transparent`** → PNG with a real alpha channel.
+  ⚠️ `render()` used to return RGB whenever the source had no alpha, which silently filled the
+  "transparent" margin with black. Transparent padding now forces RGBA regardless of the source.
+- **No metadata is written** — the canvas is fresh and `info` is emptied before every save, so
+  Pillow cannot re-attach an ICC profile, dpi or text chunk, and no EXIF is ever passed. Verified
+  with a **positive control**: a source stuffed with tEXt/iTXt/pHYs, whose output has none of it.
+  The browser test scans the raw output bytes for the same markers.
+- Preview cards sit on a **checkerboard** so transparent padding reads as transparent, not black.
+- `--every-size` / the "Build every size from every image" checkbox restores the old behaviour.
+
+- **`index.html`** — the panel. One self-contained file, no server, no build, works offline. Shows
+  the assignment (`→ Vertical 900×1600`) on each source row **before** anything is written, plus a
+  header count and a warning when a required slot would go unfilled.
+- **`gads_resize.py`** — same logic for a folder. `--check` reports what Editor would say and writes
+  nothing.
+- **`specs.html`** — the diagnosis, the three spec tables with source links, the ChatGPT table
+  reviewed row by row, the creative-policy quotes, and how to prompt an image model.
 
 ## Decisions worth keeping
 
@@ -109,8 +136,8 @@ See memory [[google-ads-image-creative-rules]] — the button ruling was already
 
 ## Tests
 
-`test_spec_sync.py` (3-way spec identity + ratio self-consistency) · `test_resize.py` 79 checks ·
-`test_panel.py` 139 checks in a real browser, decoding every produced image and unzipping the ZIP ·
+`test_spec_sync.py` (3-way spec identity + ratio self-consistency) · `test_resize.py` 62 checks ·
+`test_panel.py` 127 checks in a real browser, decoding every produced image and unzipping the ZIP ·
 `test_specs_page.py` 19 checks (contrast, overflow at 3 widths, dead links, console errors).
 **All four green.** Every one was proved to fail by deliberately breaking the thing it guards.
 

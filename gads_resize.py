@@ -64,6 +64,10 @@ SRC_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".
 # creative rather than reframing it, so "auto" stops cropping.
 CROP_FLOOR = 0.62
 
+# Google: "Blank space shouldn't take up more than 80% of the image."  An
+# optional slot is skipped rather than filled past this line.
+BLANK_CEILING = 0.8
+
 
 def assets_for(campaign):
     return [dict(zip(FIELDS, a)) for a in SPEC[campaign]["assets"]]
@@ -155,6 +159,67 @@ def blank_fraction(sw, sh, tw, th, mode):
     return max(0.0, 1 - (sw * s) * (sh * s) / (tw * th))
 
 
+def eligible_slots(name, assets, only):
+    """Which asset slots a file may be assigned to."""
+    is_logo = "logo" in Path(name).stem.lower()
+    want = {"image": ["image"], "logo": ["logo"], "all": ["image", "logo"],
+            "detect": ["logo"] if is_logo else ["image"]}[only]
+    return [a for a in assets if a["group"] in want]
+
+
+def fit_score(sw, sh, asset):
+    """How much of the slot the image fills when contained. 1.0 is a perfect match."""
+    return retained_fraction(sw, sh, asset["w"], asset["h"])
+
+
+def assign_slots(items, assets, only):
+    """One slot per image: every slot gets the image that fits it best.
+
+    `items` is a list of (name, width, height).  Returns (index, asset, reused)
+    where `reused` marks an image that had to fill a second slot because there
+    were not enough images to go round.
+
+    Slots are filled required-first, so the two shapes Google insists on get the
+    pick of the images.  An OPTIONAL slot is left empty rather than filled with
+    something that would land over Google's own 80% blank-space line - a
+    landscape photo stretched into a 9:16 frame is 70% empty and helps nobody.
+    Anything still unassigned afterwards goes to its own nearest shape.
+    """
+    pairs = [(i, eligible_slots(name, assets, only), w, h)
+             for i, (name, w, h) in enumerate(items)]
+    order = [a for a in assets if a["required"]] + [a for a in assets if not a["required"]]
+
+    assigned, extra, used = {}, [], set()
+    for a in order:
+        pool = [(fit_score(w, h, a), -i, i) for i, el, w, h in pairs
+                if i not in used and any(x["key"] == a["key"] for x in el)]
+        if pool:
+            score, _, i = max(pool)
+            if not a["required"] and (1 - score) > BLANK_CEILING:
+                continue                       # leave the optional slot empty
+            assigned[i] = a
+            used.add(i)
+        else:
+            pool = [(fit_score(w, h, a), -i, i) for i, el, w, h in pairs
+                    if any(x["key"] == a["key"] for x in el)]
+            if pool and a["required"]:         # better a duplicate than a dead ad
+                extra.append((max(pool)[2], a))
+
+    for i, el, w, h in pairs:                  # leftovers go where they fit best
+        if i not in used and el:
+            assigned[i] = max(el, key=lambda a: fit_score(w, h, a))
+            used.add(i)
+
+    result = [(i, assigned[i], False) for i in sorted(assigned)]
+    result += [(i, a, True) for i, a in extra]
+    return result
+
+
+def uncovered_required(result, assets):
+    filled = {a["key"] for _, a, _ in result}
+    return [a for a in assets if a["required"] and a["key"] not in filled]
+
+
 def render(im, tw, th, mode, pad_rgb):
     sw, sh = im.size
     has_alpha = im.mode == "RGBA"
@@ -179,21 +244,34 @@ def render(im, tw, th, mode, pad_rgb):
     box = ((tw - nw) // 2, (th - nh) // 2)
     canvas.paste(fg, box, fg if has_alpha else None)
 
-    if pad_rgb is None and has_alpha:
+    # Transparent padding was asked for: keep the alpha channel even when the
+    # source had none, or the transparent margin is silently filled with black.
+    if pad_rgb is None:
         return canvas
     return canvas.convert("RGB")
 
 
 def encode(im, fmt):
-    """Return (bytes, extension).  Honours Google's 5120 KB ceiling."""
+    """Return (bytes, extension).  Honours Google's 5120 KB ceiling.
+
+    Nothing is carried over from the source file: the canvas is freshly built,
+    and `info` is emptied so Pillow cannot re-attach an ICC profile, a dpi pair
+    or any text chunk.  No EXIF is ever passed, so none is ever written.
+    """
+    im = im.copy()
+    im.info = {}
+
     def png():
-        b = io.BytesIO(); im.save(b, "PNG", optimize=True); return b.getvalue()
+        b = io.BytesIO()
+        im.save(b, "PNG", optimize=True)          # no pnginfo=, so no text chunks
+        return b.getvalue()
 
     def jpg(q):
         b = io.BytesIO()
-        (im if im.mode == "RGB" else Image.alpha_composite(
+        flat = im if im.mode == "RGB" else Image.alpha_composite(
             Image.new("RGBA", im.size, (255, 255, 255, 255)), im).convert("RGB")
-         ).save(b, "JPEG", quality=q, optimize=True, progressive=True, subsampling=0)
+        flat.info = {}
+        flat.save(b, "JPEG", quality=q, optimize=True, progressive=True, subsampling=0)
         return b.getvalue()
 
     if fmt in ("png", "auto"):
@@ -240,13 +318,13 @@ def check(path, campaign):
 
 
 # --- driving ---------------------------------------------------------------
-def gather(folder, recursive, out_name):
+def gather(folder, recursive, out_root):
     it = folder.rglob("*") if recursive else folder.glob("*")
     files = []
     for p in sorted(it):
         if not p.is_file() or p.suffix.lower() not in SRC_EXT:
             continue
-        if out_name in p.parts:                 # never eat our own output
+        if out_root == p.parent or out_root in p.parents:   # never eat our own output
             continue
         files.append(p)
     return files
@@ -256,27 +334,34 @@ def main():
     ap = argparse.ArgumentParser(description="Resize images into Google Ads image assets.")
     ap.add_argument("folder", help="folder of images")
     ap.add_argument("--type", default="rda", choices=list(SPEC), help="campaign type (default rda)")
-    ap.add_argument("--mode", default="auto", choices=["auto", "crop", "pad", "blur"],
-                    help="auto crops when little is lost, otherwise blurred backdrop (default auto)")
-    ap.add_argument("--pad", default="auto", help="auto | white | black | transparent | #rrggbb")
+    ap.add_argument("--mode", default="fit", choices=["fit", "auto", "crop", "blur"],
+                    help="fit keeps the whole image and pads the rest (default)")
+    ap.add_argument("--pad", default="transparent",
+                    help="transparent (default) | auto | white | black | #rrggbb")
     ap.add_argument("--format", default="auto", choices=["auto", "png", "jpg"])
     ap.add_argument("--only", default="detect", choices=["detect", "image", "logo", "all"],
-                    help="detect = files named *logo* make logo assets, the rest make image assets")
+                    help="detect = files named *logo* fill logo slots, the rest fill image slots")
+    ap.add_argument("--every-size", action="store_true",
+                    help="old behaviour: build every asset size from every image")
     ap.add_argument("--no-upscale", action="store_true",
                     help="never enlarge - drop to the biggest valid size that fits")
     ap.add_argument("--recursive", action="store_true")
-    ap.add_argument("--out", default=None, help="output folder (default <folder>/google-ready)")
+    ap.add_argument("--out", default=None,
+                    help="output folder (default <folder>/<folder name>)")
     ap.add_argument("--check", action="store_true", help="report only, write nothing")
     args = ap.parse_args()
 
     folder = Path(args.folder).expanduser().resolve()
     if not folder.is_dir():
         sys.exit(f"not a folder: {folder}")
-    out_root = Path(args.out).expanduser().resolve() if args.out else folder / "google-ready"
-    files = gather(folder, args.recursive, out_root.name)
+    # The folder keeps its name, so the set stays identifiable, and the originals
+    # are never at risk of being overwritten by a file of the same name.
+    out_root = Path(args.out).expanduser().resolve() if args.out else folder / folder.name
+    files = gather(folder, args.recursive, out_root)
     if not files:
         sys.exit(f"no images found in {folder}")
 
+    assets = assets_for(args.type)
     print(f"{SPEC[args.type]['label']}  |  {len(files)} source file(s)  |  {folder}")
     print("-" * 78)
 
@@ -292,46 +377,60 @@ def main():
         print(f"{len(files)-bad} usable, {bad} would be rejected")
         return
 
-    written = 0
+    loaded = []
     for p in files:
         try:
-            im = load(p)
+            loaded.append((p, load(p)))
         except Exception as e:
             print(f"SKIP {p.name}: {e}")
-            continue
-        is_logo = "logo" in p.stem.lower()
-        want = {"image": ["image"], "logo": ["logo"], "all": ["image", "logo"],
-                "detect": ["logo"] if is_logo else ["image"]}[args.only]
-        pad_rgb = parse_pad(args.pad, im, transparent_ok=(im.mode == "RGBA"))
-        for a in assets_for(args.type):
-            if a["group"] not in want:
-                continue
-            tw, th = a["w"], a["h"]
-            mode = choose_mode(args.mode, a["group"], im.width, im.height, tw, th)
-            if args.no_upscale:
-                tw, th, capped = shrink_to_native(im.width, im.height, a, mode)
-                if capped:
-                    print(f'  note: {p.name} is too small for {a["label"]} at native scale; '
-                          f'kept the {a["w"]}x{a["h"]} recommended size')
-            out = render(im, tw, th, mode, pad_rgb)
-            data, ext = encode(out, args.format)
-            soft = ""
-            if im.width < a["minW"] or im.height < a["minH"]:
-                soft = f'  <- SOURCE BELOW MINIMUM ({a["minW"]}x{a["minH"]}), will look soft'
-            blank = blank_fraction(im.width, im.height, tw, th, mode)
-            if blank > 0.8:
-                soft += f'  <- {blank*100:.0f}% BLANK, over Google\'s 80% guidance'
-            elif blank > 0.5:
-                soft += f'  <- {blank*100:.0f}% of the frame is padding'
-            d = out_root / f'{a["key"]}_{a["w"]}x{a["h"]}'
-            d.mkdir(parents=True, exist_ok=True)
-            dest = d / f'{p.stem}__{a["key"]}_{tw}x{th}.{ext}'
-            dest.write_bytes(data)
-            written += 1
-            print(f'{p.name:<38} -> {a["label"]:<16} {tw}x{th} {mode:<5} {len(data)/1024:7.0f} KB{soft}')
 
+    if args.every_size:
+        plan = [(i, a, False) for i in range(len(loaded))
+                for a in eligible_slots(loaded[i][0].name, assets, args.only)]
+    else:
+        plan = assign_slots([(p.name, im.width, im.height) for p, im in loaded],
+                            assets, args.only)
+
+    out_root.mkdir(parents=True, exist_ok=True)
+    written, seen = 0, set()
+    for i, a, reused in plan:
+        p, im = loaded[i]
+        tw, th = a["w"], a["h"]
+        mode = choose_mode("pad" if args.mode == "fit" else args.mode,
+                           a["group"], im.width, im.height, tw, th)
+        if args.no_upscale:
+            tw, th, capped = shrink_to_native(im.width, im.height, a, mode)
+        pad_rgb = parse_pad(args.pad, im, transparent_ok=True)
+        out = render(im, tw, th, mode, pad_rgb)
+        data, ext = encode(out, "png" if pad_rgb is None and args.format == "auto"
+                           else args.format)
+
+        # The file keeps its own name.  A suffix appears only when one image has
+        # to fill two slots, because otherwise it would overwrite itself.
+        name = f"{p.stem}.{ext}"
+        if name in seen or reused or args.every_size:
+            name = f'{p.stem} {tw}x{th}.{ext}'
+        while name in seen:
+            name = f'{p.stem} {tw}x{th} {len(seen)}.{ext}'
+        seen.add(name)
+
+        (out_root / name).write_bytes(data)
+        written += 1
+        note = "  <- second slot, name suffixed" if reused else ""
+        if im.width < a["minW"] or im.height < a["minH"]:
+            note += f'  <- SOURCE BELOW MINIMUM ({a["minW"]}x{a["minH"]}), will look soft'
+        blank = blank_fraction(im.width, im.height, tw, th, mode)
+        if blank > 0.8:
+            note += f"  <- {blank*100:.0f}% BLANK, over Google's 80% guidance"
+        print(f'{p.name:<34} -> {a["label"]:<17} {tw}x{th} {mode:<4} '
+              f'{len(data)/1024:7.0f} KB  {name}{note}')
+
+    missing = uncovered_required(plan, assets)
     print("-" * 78)
     print(f"{written} file(s) written to {out_root}")
+    if missing:
+        print("WARNING: nothing filled " + ", ".join(a["label"] for a in missing) +
+              " - Google requires it, so this set will not make a postable ad.")
 
 
 if __name__ == "__main__":

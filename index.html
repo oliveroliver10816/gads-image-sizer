@@ -102,11 +102,18 @@ table.spec td.m{font-family:var(--mono);color:var(--mut2);white-space:nowrap;fon
 .tag.ok{background:rgba(82,224,176,.16);color:var(--ok)}
 .tag.bad{background:rgba(255,128,113,.16);color:var(--bad)}
 .tag.logo{background:rgba(79,140,255,.18);color:#94b8ff;margin-left:5px}
+.tag.plan{background:rgba(82,224,176,.13);color:var(--ok);margin-left:5px;font-family:var(--mono);font-weight:600}
 
 .outgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:14px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;
   display:flex;flex-direction:column}
-.card .ph{background:#05070a;display:flex;align-items:center;justify-content:center;padding:10px;height:176px}
+/* Checkerboard, so transparent padding is visible as transparent rather than
+   silently reading as a black background. */
+.card .ph{display:flex;align-items:center;justify-content:center;padding:10px;height:176px;
+  background-color:#0e1218;
+  background-image:linear-gradient(45deg,#1b212b 25%,transparent 25%,transparent 75%,#1b212b 75%),
+                   linear-gradient(45deg,#1b212b 25%,transparent 25%,transparent 75%,#1b212b 75%);
+  background-size:16px 16px;background-position:0 0,8px 8px}
 .card .ph img{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border-radius:3px;object-fit:contain;
   box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 .card .info{padding:11px 12px;border-top:1px solid var(--line)}
@@ -130,7 +137,7 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
 <body>
 <div class="app">
 <header>
-  <div class="brand"><h1>Google Ads Image Sizer</h1><span>drop images, get every asset size Editor accepts</span></div>
+  <div class="brand"><h1>Google Ads Image Sizer</h1><span>drop 5&ndash;6 creatives, get them back at the Google size each one fits best</span></div>
   <div class="seg" id="camp" role="group" aria-label="Campaign type"></div>
   <div class="spacer"></div>
   <a class="btn sm" href="specs.html" style="text-decoration:none;display:inline-flex;align-items:center">Exact sizes &amp; why Editor posted 0 ads</a>
@@ -144,7 +151,7 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
     <div class="opt">
       <label for="which">Which assets</label>
       <div class="pills" id="which"></div>
-      <p class="hint">Detect reads the filename: anything containing <code>logo</code> makes logo assets, everything else makes image assets.</p>
+      <p class="hint">Detect reads the filename: anything containing <code>logo</code> fills the logo slots, everything else fills the image slots.</p>
     </div>
     <div class="opt">
       <label for="mode">Fit</label>
@@ -159,8 +166,10 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
     <div class="opt">
       <label for="fmt">File type</label>
       <div class="pills" id="fmt"></div>
-      <p class="hint">Auto keeps PNG, so text stays sharp, unless that breaks the 5120 KB ceiling, in which case it drops to JPEG.</p>
+      <p class="hint">Auto writes PNG, which is what transparent sides need and what keeps text sharp. It only drops to JPEG if PNG breaks the 5120 KB ceiling, and JPEG has no transparency, so the sides go white.</p>
     </div>
+    <label class="chk"><input type="checkbox" id="every"> Build every size from every image</label>
+    <p class="hint">Off: one image out per image in, each converted to the Google size it fits best, with every slot covered. On: the old behaviour, every size from every image, with the size added to each filename.</p>
     <label class="chk"><input type="checkbox" id="noup"> Never enlarge a small image</label>
     <p class="hint">Off: everything comes out at Google's recommended size. On: an undersized source is written at the largest valid size it can fill honestly.</p>
   </div>
@@ -181,7 +190,7 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
 <main>
   <div class="drop" id="drop" tabindex="0" role="button" aria-label="Add images">
     <h2>Drop images or a whole folder here</h2>
-    <p>Nothing is uploaded anywhere. Every pixel is resized inside this browser tab.</p>
+    <p>One image in, one image out &mdash; each converted to the Google size it fits closest, with every slot covered. Your filenames and your folder name are kept. Nothing is uploaded anywhere and no metadata is written.</p>
     <div class="btns">
       <button class="btn" id="pickFiles" type="button">Choose files</button>
       <button class="btn" id="pickFolder" type="button">Choose a folder</button>
@@ -253,16 +262,20 @@ const SPEC = {
 /* Below this fraction of the source surviving, a crop is destroying the
    creative rather than reframing it, so Auto stops cropping. */
 const CROP_FLOOR = 0.62;
+/* Google: "Blank space shouldn't take up more than 80% of the image."  An
+   optional slot is left empty rather than filled past this line. */
+const BLANK_CEILING = 0.8;
 
 const MODE_HINT = {
+  fit:"Keeps the whole image, shrinks it to fit, and leaves the rest transparent. Nothing is cut off.",
   auto:"Crops when little is lost, otherwise keeps the whole picture on a blurred bed of itself. Logos pad instead.",
   crop:"Fills the frame and throws away whatever hangs over the edge. Right for photographs, wrong for a creative with text near the edges.",
   pad:"Keeps every pixel and fills the leftover space with a flat colour.",
   blur:"Keeps every pixel and fills the leftover space with a blown-up blurred copy of the image, the way YouTube does."
 };
 
-const S = { camp:"rda", which:"detect", mode:"auto", pad:"auto", fmt:"auto", noup:false,
-            files:[], outs:[], busy:false, dirHandle:null };
+const S = { camp:"rda", which:"detect", mode:"fit", pad:"transparent", fmt:"auto", noup:false,
+            everySize:false, folderName:"", files:[], outs:[], busy:false, dirHandle:null };
 const $ = s => document.querySelector(s);
 const el = (t,c,x) => { const n=document.createElement(t); if(c)n.className=c; if(x!=null)n.textContent=x; return n; };
 
@@ -281,8 +294,8 @@ function paintControls(){
         v=>{S.camp=v; for(const o of S.outs) URL.revokeObjectURL(o.url); S.outs=[]; paintOuts(); paintSources();});
   pills($("#which"), [["detect","Detect"],["image","Images only"],["logo","Logos only"],["all","Both"]],
         ()=>S.which, v=>{S.which=v; paintSources();});
-  pills($("#mode"), [["auto","Auto"],["crop","Crop"],["pad","Pad"],["blur","Blur fill"]], ()=>S.mode, v=>S.mode=v);
-  pills($("#pad"), [["auto","Match edge"],["white","White"],["black","Black"],["transparent","Transparent"],["custom","Custom"]], ()=>S.pad, v=>S.pad=v);
+  pills($("#mode"), [["fit","Fit"],["crop","Crop"],["blur","Blur fill"],["auto","Auto"]], ()=>S.mode, v=>{S.mode=v; paintSources();});
+  pills($("#pad"), [["transparent","Transparent"],["auto","Match edge"],["white","White"],["black","Black"],["custom","Custom"]], ()=>S.pad, v=>S.pad=v);
   pills($("#fmt"), [["auto","Auto"],["png","PNG"],["jpg","JPEG"]], ()=>S.fmt, v=>S.fmt=v);
   $("#modehint").textContent = MODE_HINT[S.mode];
   $("#camplabel").textContent = "· " + SPEC[S.camp].label;
@@ -301,6 +314,7 @@ function paintControls(){
   }
 }
 $("#noup").onchange = e => S.noup = e.target.checked;
+$("#every").onchange = e => { S.everySize = e.target.checked; paintSources(); };
 $("#padcolor").oninput = () => { S.pad="custom"; paintControls(); };
 
 /* ----------------------------------------------------------- intake ----- */
@@ -339,7 +353,11 @@ drop.addEventListener("drop", async e=>{
   e.preventDefault(); drop.classList.remove("over");
   const items=[...(e.dataTransfer.items||[])], out=[];
   const entries=items.map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
-  if(entries.length){ for(const en of entries) await walk(en,out); }
+  if(entries.length){
+    const dir=entries.find(en=>!en.isFile);
+    if(dir) S.folderName = dir.name;
+    for(const en of entries) await walk(en,out);
+  }
   else out.push(...e.dataTransfer.files);
   addFiles(out);
 });
@@ -357,7 +375,7 @@ $("#pickFolder").onclick = async e => {
   let dir;
   try{ dir = await window.showDirectoryPicker({mode:"readwrite"}); }
   catch(err){ return; }                        /* the user cancelled */
-  S.dirHandle = dir;
+  S.dirHandle = dir; S.folderName = dir.name;
   const files=[];
   for await (const h of dir.values()) if(h.kind==="file") files.push(await h.getFile());
   await addFiles(files);
@@ -372,27 +390,31 @@ $("#saveDir").onclick = async () => {
   $("#saveDir").disabled = true;
   let n = 0;
   try{
-    const root = await S.dirHandle.getDirectoryHandle("google-ready", {create:true});
+    const root = await S.dirHandle.getDirectoryHandle(S.dirHandle.name, {create:true});
     for(const o of S.outs){
-      const sub = await root.getDirectoryHandle(o.folder, {create:true});
-      const fh  = await sub.getFileHandle(o.name, {create:true});
+      const fh  = await root.getFileHandle(o.name, {create:true});
       const w   = await fh.createWritable();
       await w.write(o.blob);
       await w.close();
       n++;
       $("#status").textContent = "saved "+n+" / "+S.outs.length;
     }
-    $("#status").textContent = n+' file(s) written to '+S.dirHandle.name+"/google-ready/";
+    $("#status").textContent = n+' file(s) written to '+S.dirHandle.name+"/"+S.dirHandle.name+"/";
   }catch(err){
     $("#status").textContent = "could not write to that folder: "+(err && err.message || err);
   }
   $("#saveDir").disabled = false;
 };
 $("#fileInput").onchange = e => { addFiles([...e.target.files]); e.target.value=""; };
-$("#dirInput").onchange  = e => { addFiles([...e.target.files]); e.target.value=""; };
+$("#dirInput").onchange  = e => {
+  const list=[...e.target.files];
+  const rel=list[0] && list[0].webkitRelativePath;
+  if(rel) S.folderName = rel.split("/")[0];
+  addFiles(list); e.target.value="";
+};
 $("#clear").onclick = () => {
   for(const o of S.outs) URL.revokeObjectURL(o.url);
-  S.files=[]; S.outs=[]; S.dirHandle=null;
+  S.files=[]; S.outs=[]; S.dirHandle=null; S.folderName="";
   $("#saveDir").hidden=true; paintSources(); paintOuts();
 };
 
@@ -418,6 +440,12 @@ function paintSources(){
   $("#actionbar").hidden = S.files.length===0;
   $("#empty").hidden = S.files.length>0;
   list.innerHTML="";
+  const assets=SPEC[S.camp].assets;
+  const plan = S.files.length
+    ? (S.everySize
+        ? S.files.flatMap((f,i)=>eligibleSlots(f.name,assets).map(a=>({i,a,reused:false})))
+        : assignSlots(S.files, assets))
+    : [];
   S.files.forEach((f,i)=>{
     const row=el("div","src");
     const img=el("img"); img.src=f.thumb; img.alt=""; row.appendChild(img);
@@ -427,6 +455,9 @@ function paintSources(){
     const v=verdict(f);
     m.appendChild(el("span","tag "+(v.ok?"ok":"bad"), v.txt));
     if(groupsFor(f).includes("logo")) m.appendChild(el("span","tag logo","logo assets"));
+    const mine=plan.filter(j=>j.i===i);
+    if(mine.length) m.appendChild(el("span","tag plan",
+      "\u2192 "+mine.map(j=>j.a.label+" "+j.a.w+"\u00d7"+j.a.h).join(" + ")));
     row.appendChild(m);
     const x=el("button","x","×"); x.type="button"; x.title="Remove";
     x.setAttribute("aria-label","Remove "+f.name);
@@ -434,9 +465,11 @@ function paintSources(){
     row.appendChild(x);
     list.appendChild(row);
   });
-  const plan = S.files.reduce((n,f)=>n+SPEC[S.camp].assets.filter(a=>groupsFor(f).includes(a.group)).length,0);
+  const miss = uncoveredRequired(plan, assets);
   $("#counts").innerHTML = S.files.length
-    ? "<b>"+S.files.length+"</b> source · <b>"+plan+"</b> to write"+(S.outs.length?" · <b>"+S.outs.length+"</b> done":"")
+    ? "<b>"+S.files.length+"</b> in · <b>"+plan.length+"</b> out"
+      + (S.folderName ? ' · folder <b>'+S.folderName+'</b>' : "")
+      + (miss.length ? ' · <b style="color:var(--warn)">no '+miss.map(a=>a.label).join(", ")+'</b>' : "")
     : "no files";
 }
 
@@ -469,10 +502,56 @@ function blankFraction(sw,sh,tw,th,mode){
   return Math.max(0, 1-((sw*s)*(sh*s))/(tw*th));
 }
 function pickMode(group,sw,sh,tw,th){
+  if(S.mode==="fit") return "pad";
   if(S.mode!=="auto") return S.mode;
   if(retained(sw,sh,tw,th)>=CROP_FLOOR) return "crop";
   return group==="logo" ? "pad" : "blur";
 }
+function eligibleSlots(name, assets){
+  const isLogo=/logo/i.test(name);
+  const want = S.which==="all" ? ["image","logo"]
+             : S.which==="image" ? ["image"]
+             : S.which==="logo"  ? ["logo"]
+             : (isLogo ? ["logo"] : ["image"]);
+  return assets.filter(a=>want.includes(a.group));
+}
+const fitScore = (w,h,a) => retained(w,h,a.w,a.h);
+
+/* One slot per image: every slot gets the image that fits it best, required
+   slots first so the two shapes Google insists on get the pick. An OPTIONAL
+   slot is left empty rather than filled past the 80% blank line. Whatever is
+   still unassigned afterwards goes to its own nearest shape. */
+function assignSlots(files, assets){
+  const pairs = files.map((f,i)=>({i, el:eligibleSlots(f.name,assets), w:f.w, h:f.h}));
+  const order = assets.filter(a=>a.required).concat(assets.filter(a=>!a.required));
+  const assigned = new Map(), extra = [], used = new Set();
+  const best = (a, pool) => pool
+      .filter(p => p.el.some(x=>x.key===a.key))
+      .reduce((b,p)=> b && fitScore(b.w,b.h,a) >= fitScore(p.w,p.h,a) ? b : p, null);
+  for(const a of order){
+    const free = best(a, pairs.filter(p=>!used.has(p.i)));
+    if(free){
+      if(!a.required && (1 - fitScore(free.w,free.h,a)) > BLANK_CEILING) continue;
+      assigned.set(free.i, a); used.add(free.i);
+    } else {
+      const any = best(a, pairs);
+      if(any && a.required) extra.push({i:any.i, a});   // better a duplicate than a dead ad
+    }
+  }
+  for(const p of pairs){
+    if(!used.has(p.i) && p.el.length){
+      assigned.set(p.i, p.el.reduce((b,a)=> fitScore(p.w,p.h,a) > fitScore(p.w,p.h,b) ? a : b));
+      used.add(p.i);
+    }
+  }
+  const out=[...assigned.entries()].sort((x,y)=>x[0]-y[0]).map(([i,a])=>({i,a,reused:false}));
+  return out.concat(extra.map(e=>({i:e.i, a:e.a, reused:true})));
+}
+function uncoveredRequired(plan, assets){
+  const filled=new Set(plan.map(p=>p.a.key));
+  return assets.filter(a=>a.required && !filled.has(a.key));
+}
+
 function shrinkToNative(sw,sh,a,mode){
   const f = mode==="crop" ? Math.max(a.w/sw,a.h/sh) : Math.min(a.w/sw,a.h/sh);
   if(f<=1) return [a.w,a.h,false];
@@ -510,7 +589,7 @@ async function encode(canvas){
   return {blob:last, ext:"jpg", q:0.6};
 }
 const safe = s => s.replace(/[\\/:*?"<>|]/g,"-").replace(/^\.+/,"_").slice(0,120);
-async function buildOne(f,a,modeOverride){
+async function buildOne(f,a,modeOverride,suffix){
   const mode = modeOverride || pickMode(a.group,f.w,f.h,a.w,a.h);
   let tw=a.w, th=a.h, capped=false;
   if(S.noup) [tw,th,capped]=shrinkToNative(f.w,f.h,a,mode);
@@ -523,9 +602,12 @@ async function buildOne(f,a,modeOverride){
   const blank=blankFraction(f.w,f.h,tw,th,mode);
   if(blank>0.8) soft=(soft?soft+" ":"")+Math.round(blank*100)+"% of this frame is flat padding, over Google's 80% blank-space guidance. Use Blur fill or Crop.";
   else if(blank>0.5) soft=(soft?soft+" ":"")+Math.round(blank*100)+"% of this frame is padding.";
-  return {file:f, asset:a, mode, tw, th, blob, ext, soft,
-          name:safe(f.name.replace(/\.[^.]+$/,""))+"__"+a.key+"_"+tw+"x"+th+"."+ext,
-          folder:a.key+"_"+a.w+"x"+a.h,
+  /* The file keeps its own name.  A size only appears when one image has to
+     fill two slots, or the two files would overwrite each other. */
+  const stem = safe(f.name.replace(/\.[^.]+$/,""));
+  const name = (suffix || S.everySize) ? stem+" "+tw+"x"+th+"."+ext : stem+"."+ext;
+  return {file:f, asset:a, mode, tw, th, blob, ext, soft, name, stem,
+          folder:S.folderName || "google-ready",
           url:URL.createObjectURL(blob)};
 }
 
@@ -534,18 +616,29 @@ $("#go").onclick = async () => {
   S.busy=true; $("#go").disabled=true; $("#zip").disabled=true;
   for(const o of S.outs) URL.revokeObjectURL(o.url);
   S.outs=[];
-  const jobs=[];
-  for(const f of S.files){ const gs=groupsFor(f);
-    for(const a of SPEC[S.camp].assets) if(gs.includes(a.group)) jobs.push([f,a]); }
-  const p=$("#prog"); p.hidden=false; p.max=jobs.length; p.value=0;
-  for(const [f,a] of jobs){
-    S.outs.push(await buildOne(f,a));
+  const assets=SPEC[S.camp].assets;
+  const plan = S.everySize
+    ? S.files.flatMap((f,i)=>eligibleSlots(f.name,assets).map(a=>({i,a,reused:false})))
+    : assignSlots(S.files, assets);
+  const p=$("#prog"); p.hidden=false; p.max=plan.length; p.value=0;
+  const seen=new Set();
+  for(const job of plan){
+    const o = await buildOne(S.files[job.i], job.a, null, job.reused);
+    let n=o.name, k=2;
+    while(seen.has(n)){ n=o.stem+" "+o.tw+"x"+o.th+(k>2?" "+k:"")+"."+o.ext; k++; }
+    seen.add(n); o.name=n;
+    S.outs.push(o);
     p.value=S.outs.length;
-    $("#status").textContent=S.outs.length+" / "+jobs.length;
+    $("#status").textContent=S.outs.length+" / "+plan.length;
     if(S.outs.length%4===0) await new Promise(r=>setTimeout(r));
   }
   p.hidden=true;
-  $("#status").textContent=jobs.length+" files ready, and nothing left this machine";
+  const missing=uncoveredRequired(plan, assets);
+  $("#status").textContent = plan.length+" file(s) ready"
+    + (missing.length ? " — nothing filled "+missing.map(a=>a.label).join(", ")
+                        +", which Google requires" : "")
+    + ", and nothing left this machine";
+  $("#status").style.color = missing.length ? "var(--warn)" : "";
   S.busy=false; $("#go").disabled=false; $("#zip").disabled=false;
   $("#saveDir").hidden = !S.dirHandle; $("#saveDir").disabled = !S.dirHandle;
   paintOuts(); paintSources();
@@ -621,19 +714,21 @@ function makeZip(files){
 $("#zip").onclick = async () => {
   $("#zip").disabled=true; $("#status").textContent="packing";
   const seen=new Set(), files=[];
+  const dir = S.folderName || "google-ready";
   for(const o of S.outs){
-    let n=o.folder+"/"+o.name, k=2;
-    while(seen.has(n)) n=o.folder+"/"+o.name.replace(/(\.\w+)$/,"-"+(k++)+"$1");
+    let n=dir+"/"+o.name, k=2;
+    while(seen.has(n)) n=dir+"/"+o.name.replace(/(\.\w+)$/,"-"+(k++)+"$1");
     seen.add(n);
     files.push({name:n, data:new Uint8Array(await o.blob.arrayBuffer())});
   }
-  save(makeZip(files), "google-ready-"+S.camp+".zip");
-  $("#status").textContent="ZIP saved, one folder per asset slot";
+  save(makeZip(files), dir+".zip");
+  $("#status").textContent='ZIP saved — one folder, "'+dir+'", with your own filenames';
   $("#zip").disabled=false;
 };
 
 paintControls(); paintSources();
-window.__t = {SPEC, MAX_BYTES, CROP_FLOOR, retained, blankFraction, pickMode, shrinkToNative, crc32, makeZip, safe, S,
+window.__t = {SPEC, MAX_BYTES, CROP_FLOOR, BLANK_CEILING, retained, blankFraction,
+              assignSlots, eligibleSlots, fitScore, uncoveredRequired, pickMode, shrinkToNative, crc32, makeZip, safe, S,
               buildOne, addFiles, verdict, groupsFor, draw, edgeColour, paintControls, paintSources, paintOuts};
 </script>
 </body>

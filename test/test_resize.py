@@ -90,80 +90,93 @@ def main():
     ok("2 usable, 3 would be rejected" in out, f"--check tally is wrong:\n{out}")
     ok(not (src / "google-ready").exists(), "--check wrote files, it must not")
 
+    # ---- assignment: one slot per image, every slot covered ------------
+    items = [("promo.jpg", 1600, 900), ("offer.png", 900, 900),
+             ("hero.png", 1122, 1402), ("brand-logo.png", 512, 512)]
+    plan = G.assign_slots(items, G.assets_for("rda"), "detect")
+    keys = {items[i][0]: a["key"] for i, a, _ in plan}
+    ok(len(plan) == 4, f"4 images in should plan 4 out, got {len(plan)}")
+    ok(keys["promo.jpg"] == "horizontal", f'1600x900 should be horizontal, got {keys["promo.jpg"]}')
+    ok(keys["offer.png"] == "square", f'900x900 should be square, got {keys["offer.png"]}')
+    ok(keys["brand-logo.png"] == "logo_square",
+       f'a file named *logo* must fill a logo slot, got {keys["brand-logo.png"]}')
+    ok(not G.uncovered_required(plan, G.assets_for("rda")),
+       "the required slots were left uncovered")
+
+    # one image alone still has to cover both required slots, so it is reused
+    solo = G.assign_slots([("only.png", 1600, 900)], G.assets_for("rda"), "detect")
+    ok(len(solo) == 2 and any(r for _, _, r in solo),
+       f"a lone image must be reused to cover horizontal AND square, got {solo}")
+
+    # coverage must hold when nothing is naturally square
+    wides = G.assign_slots([(f"wide{n}.png", 1600, 900) for n in range(5)],
+                           G.assets_for("rda"), "image")
+    ok(not G.uncovered_required(wides, G.assets_for("rda")),
+       "five landscapes did not cover the square slot")
+    ok(len(wides) == 5, f"5 landscapes should still give 5 files, got {len(wides)}")
+
+    # an optional slot is skipped rather than filled past the 80% blank line
+    wide = G.assign_slots([("a.png", 4000, 500), ("b.png", 4000, 500)],
+                          G.assets_for("rda"), "image")
+    ok(all(a["key"] != "vertical" for _, a, _ in wide),
+       "an 8:1 strip was forced into the 9:16 slot, which would be over 90% blank")
+
     # ---- a default responsive display run -----------------------------
     code, out = run(str(src), cwd=tmp)
     ok(code == 0, f"default run failed:\n{out}")
-    outdir = src / "google-ready"
+    outdir = src / src.name
+    ok(outdir.is_dir(), f"the output folder should keep the source folder's name: {outdir}")
     w = written(outdir)
-    ok(len(w) == 14, f"4 image files x 3 assets + 1 logo x 2 assets = 14, got {len(w)}")
-    WANT = {"horizontal": (1200, 628), "square": (1200, 1200), "vertical": (900, 1600),
-            "logo_square": (1200, 1200), "logo_horizontal": (1200, 300)}
-    for name, size in w.items():
-        key = name.rsplit("__", 1)[1].rsplit("_", 1)[0]
-        ok(size == WANT[key], f"{name} is {size}, expected {WANT[key]}")
+    ok(len(w) == 5, f"5 images in should give 5 files out, got {len(w)}: {sorted(w)}")
+    ok(sorted(w) == ["already-valid.png", "brand-logo.png", "photo.png",
+                     "referrer-analysis.png", "tiny.png"],
+       f"filenames were changed: {sorted(w)}")
+    ok(not any(p.is_dir() for p in outdir.iterdir()),
+       "the output folder has sub-folders; it should be flat")
     for p in outdir.rglob("*.*"):
         ok(p.stat().st_size <= G.MAX_FILE_BYTES, f"{p.name} is over the 5120 KB ceiling")
-        ok(p.suffix in (".png", ".jpg"), f"{p.name} is not a png or jpg")
-    ok(any("logo_horizontal" in n for n in w), "the logo did not produce a 4:1 asset")
-    ok(not any(n.startswith("photo__logo") for n in w),
-       "a photograph was turned into a logo asset by Detect")
-    ok("SOURCE BELOW MINIMUM" in out, "the undersized source was not flagged")
-
-    # one folder per asset slot, which is what Editor's picker wants
-    folders = sorted(p.name for p in outdir.iterdir() if p.is_dir())
-    ok(folders == ["horizontal_1200x628", "logo_horizontal_1200x300",
-                   "logo_square_1200x1200", "square_1200x1200", "vertical_900x1600"],
-       f"asset folders are wrong: {folders}")
-    ok(w.get("referrer-analysis__vertical_900x1600.png") == (900, 1600),
-       "the responsive-display 9:16 vertical was not produced")
+        im = Image.open(p)
+        ok(im.mode == "RGBA", f"{p.name} is {im.mode}, transparent padding needs RGBA")
+        ok(im.size in {(a["w"], a["h"]) for a in G.assets_for("rda")},
+           f"{p.name} is {im.size}, which is not a Google size")
+        ok(not dict(im.getexif()) and not im.info.get("icc_profile"),
+           f"{p.name} still carries metadata")
+    ok("WARNING" not in out, f"a full set should not warn about coverage:\n{out}")
 
     # ---- rerunning must not eat its own output ------------------------
     code, out = run(str(src), "--recursive", cwd=tmp)
     ok(code == 0, "recursive rerun failed")
-    ok(len(written(outdir)) == 14, "a recursive rerun reprocessed its own output")
+    ok(len(written(outdir)) == 5, "a recursive rerun reprocessed its own output")
 
-    # ---- performance max, no upscale ----------------------------------
+    # ---- every-size is still available --------------------------------
     shutil.rmtree(outdir)
-    code, out = run(str(src), "--type", "pmax", "--no-upscale", "--only", "image", cwd=tmp)
-    ok(code == 0, f"pmax run failed:\n{out}")
+    code, out = run(str(src), "--every-size", cwd=tmp)
     w = written(outdir)
+    ok(len(w) == 14, f"--every-size should give 14 files, got {len(w)}")
+    ok(len(set(w)) == len(w), "--every-size produced colliding filenames")
+
+    # ---- performance max ----------------------------------------------
+    shutil.rmtree(outdir)
+    code, out = run(str(src), "--type", "pmax", cwd=tmp)
+    w = written(outdir)
+    ok(len(w) == 5, f"pmax should also give 5 files out, got {len(w)}")
     ok(any(s == (960, 1200) for s in w.values()), "no 4:5 vertical was produced for pmax")
-    ok(not any(s == (900, 1600) or s == (1080, 1920) for s in w.values()),
+    ok(not any(s in ((900, 1600), (1080, 1920)) for s in w.values()),
        "Performance Max produced a 9:16 image, which it has no slot for")
-    ok(w.get("already-valid__horizontal_1200x628.png") == (1200, 628),
-       "an already-correct file did not come through untouched in size")
-    # Under Auto a 1.91:1 source lands on a blurred bed at native scale, so the
-    # 1200x1200 canvas costs nothing.  Crop is the mode that would enlarge it,
-    # and that is the path --no-upscale has to shorten.
-    ok(w.get("already-valid__square_1200x1200.png") == (1200, 1200),
-       "blur at native scale should still fill the 1200x1200 canvas")
-    shutil.rmtree(outdir)
-    run(str(src), "--type", "pmax", "--no-upscale", "--mode", "crop", "--only", "image", cwd=tmp)
-    w = written(outdir)
-    ok(w.get("already-valid__square_628x628.png") == (628, 628),
-       f"--no-upscale --mode crop should shrink the square to 628x628, got "
-       f"{[k for k in w if 'already-valid__square' in k]}")
-    ok(w.get("photo__square_1200x1200.png") == (1200, 1200),
-       "a big source should still get the full recommended size under --no-upscale")
 
     # ---- explicit modes ------------------------------------------------
     shutil.rmtree(outdir)
-    run(str(src), "--mode", "pad", "--pad", "#ff0000", "--only", "image", cwd=tmp)
-    im = Image.open(outdir / "horizontal_1200x628" / "referrer-analysis__horizontal_1200x628.png")
-    ok(im.getpixel((3, 314))[:3] == (255, 0, 0), f"--pad #ff0000 did not paint the bars red: {im.getpixel((3,314))}")
-    ok(im.size == (1200, 628), "pad mode changed the output size")
+    run(str(src), "--mode", "fit", "--pad", "#ff0000", "--only", "image", cwd=tmp)
+    im = Image.open(outdir / "photo.png")
+    ok(im.getpixel((3, 3))[:3] == (255, 0, 0),
+       f"--pad #ff0000 did not paint the bars red: {im.getpixel((3, 3))}")
+    ok(im.mode == "RGB", "an explicit pad colour should not leave an alpha channel")
 
     shutil.rmtree(outdir)
-    run(str(src), "--mode", "crop", "--only", "image", cwd=tmp)
-    im = Image.open(outdir / "horizontal_1200x628" / "referrer-analysis__horizontal_1200x628.png")
-    corners = [im.getpixel(c)[:3] for c in [(3, 3), (1196, 3), (3, 624), (1196, 624)]]
+    run(str(src), "--mode", "crop", "--pad", "#ff0000", "--only", "image", cwd=tmp)
+    im = Image.open(outdir / "photo.png")
+    corners = [im.getpixel(c)[:3] for c in [(3, 3), (im.width - 3, 3)]]
     ok(all(c != (255, 0, 0) for c in corners), "crop mode left padding behind")
-
-    # a run that pads heavily must say so
-    shutil.rmtree(outdir)
-    _, padout = run(str(src), "--mode", "pad", "--only", "logo", cwd=tmp)
-    ok("75% of the frame is padding" in padout,
-       f"a square logo padded to 4:1 was not flagged as mostly padding:\n{padout}")
 
     # ---- format forcing ------------------------------------------------
     shutil.rmtree(outdir)

@@ -12,6 +12,17 @@ from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
+SPEC_RDA = [
+    {"key": "horizontal", "w": 1200, "h": 628}, {"key": "square", "w": 1200, "h": 1200},
+    {"key": "vertical", "w": 900, "h": 1600}, {"key": "logo_square", "w": 1200, "h": 1200},
+    {"key": "logo_horizontal", "w": 1200, "h": 300},
+]
+
+
+def retained(sw, sh, tw, th):
+    a, t = sw / sh, tw / th
+    return min(a, t) / max(a, t)
+
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "test" / "browser-fixtures"
 import os
@@ -79,6 +90,20 @@ async () => {
                ext:o.ext, mode:o.mode, name:o.name, folder:o.folder,
                src:o.file.name, soft:o.soft });
     bmp.close();
+  }
+  return out;
+}
+"""
+
+RAW_B64 = """
+async () => {
+  const out = [];
+  for (const o of window.__t.S.outs) {
+    const buf = new Uint8Array(await o.blob.arrayBuffer());
+    let s = "";
+    for (let i = 0; i < buf.length; i += 8192)
+      s += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+    out.push({ name: o.name, b64: btoa(s) });
   }
   return out;
 }
@@ -195,6 +220,7 @@ def run():
         pg.wait_for_selector("#drop")
 
         # ---- intake ---------------------------------------------------
+        pg.evaluate("() => { window.__t.S.folderName = 'my-creatives'; }")
         got = pg.evaluate(PUT_FILES, payload)
         ok(len(got) == 6, f"6 files should decode, got {len(got)}")
         by = {g["name"]: g for g in got}
@@ -213,41 +239,88 @@ def run():
             want = ["logo"] if "logo" in g["n"] else ["image"]
             ok(g["g"] == want, f'Detect put {g["n"]} in {g["g"]}, expected {want}')
 
+        # ---- the plan is visible BEFORE anything is written ------------
+        plan = pg.evaluate("() => window.__t.assignSlots(window.__t.S.files, "
+                           "window.__t.SPEC[window.__t.S.camp].assets)"
+                           ".map(j => ({name: window.__t.S.files[j.i].name, key: j.a.key, reused: j.reused}))")
+        ok(len(plan) == 6, f"6 images in should plan 6 files out, got {len(plan)}")
+        byname = {}
+        for j in plan:
+            byname.setdefault(j["name"], []).append(j["key"])
+        ok(byname.get("brand-logo.png") == ["logo_square"],
+           f'the logo should fill a logo slot and nothing else, got {byname.get("brand-logo.png")}')
+        ok(all("logo" not in k for n, ks in byname.items() if n != "brand-logo.png" for k in ks),
+           "a creative was assigned to a logo slot")
+        ok({"horizontal", "square"} <= {j["key"] for j in plan},
+           f'the required slots are not covered: {sorted({j["key"] for j in plan})}')
+
+        # Coverage must hold even when NOTHING is naturally square: five
+        # landscapes still have to yield a square, or the ad cannot post.
+        allwide = pg.evaluate("""() => {
+          const files = [1,2,3,4,5].map(n => ({name: 'wide' + n + '.png', w: 1600, h: 900}));
+          return window.__t.assignSlots(files, window.__t.SPEC.rda.assets)
+                   .map(j => ({name: files[j.i].name, key: j.a.key}));
+        }""")
+        ok({"horizontal", "square"} <= {j["key"] for j in allwide},
+           f'five landscapes did not cover the square slot: {sorted({j["key"] for j in allwide})}')
+        ok(len(allwide) == 5, f"5 landscapes should still give 5 files, got {len(allwide)}")
+        # each creative must land on its NEAREST shape among what it was given
+        for j in plan:
+            f = by[j["name"]]
+            got = next(a for a in SPEC_RDA if a["key"] == j["key"])
+            ok(retained(f["w"], f["h"], got["w"], got["h"]) > 0.4,
+               f'{j["name"]} ({f["w"]}x{f["h"]}) was sent to {j["key"]}, which wastes most of the frame')
+
         # ---- run ------------------------------------------------------
         pg.click("#go")
         pg.wait_for_function("() => !window.__t.S.busy && window.__t.S.outs.length > 0",
                              timeout=120000)
         outs = pg.evaluate(READ_OUTS)
 
-        # 5 image files x 3 RDA image assets + 1 logo x 2 RDA logo assets
-        ok(len(outs) == 17, f"responsive display should produce 17 files, got {len(outs)}")
+        ok(len(outs) == 6, f"6 images in should give 6 files out, got {len(outs)}")
         for o in outs:
             ok(o["aw"] == o["tw"] and o["ah"] == o["th"],
                f'{o["name"]}: asked for {o["tw"]}x{o["th"]}, the actual file is {o["aw"]}x{o["ah"]}')
             ok((o["aw"], o["ah"]) == (o["want_w"], o["want_h"]),
                f'{o["name"]}: {o["aw"]}x{o["ah"]} is not the spec size {o["want_w"]}x{o["want_h"]}')
             ok(o["bytes"] <= 5242880, f'{o["name"]} is {o["bytes"]} bytes, over the 5120 KB ceiling')
-            ok(o["ext"] in ("png", "jpg"), f'{o["name"]} is a .{o["ext"]}, Google takes jpg and png only')
-        made = {(o["src"], o["key"]) for o in outs}
-        ok(("brand-logo.png", "logo_horizontal") in made, "no 4:1 logo was made from brand-logo.png")
-        ok(("brand-logo.png", "horizontal") not in made,
-           "brand-logo.png should not have produced an image asset under Detect")
-        rverts = [o for o in outs if o["key"] == "vertical"]
-        ok(len(rverts) == 5 and all((o["aw"], o["ah"]) == (900, 1600) for o in rverts),
-           "the responsive-display 9:16 vertical (900x1600) was not produced for every image")
-        blank = pg.evaluate("() => [window.__t.blankFraction(1122,1402,1200,628,'pad'),"
-                            "window.__t.blankFraction(1122,1402,1200,628,'blur'),"
-                            "window.__t.blankFraction(600,600,1200,300,'pad')]")
-        ok([round(b, 2) for b in blank] == [0.58, 0, 0.75],
-           f"blank-space maths disagrees with the CLI: {blank}")
+            ok(o["mode"] == "pad", f'{o["name"]} used {o["mode"]}, but Fit is the default')
 
-        soft = [o for o in outs if o["src"] == "tiny.png" and o["soft"]]
-        ok(len(soft) == 3, f"tiny.png should be flagged soft on all three assets, got {len(soft)}")
+        # THE filenames must survive untouched, extension aside
+        got_names = sorted(o["name"] for o in outs)
+        want_names = sorted(n.rsplit(".", 1)[0] + ".png" for n in
+                            ["referrer-analysis.png", "photo.jpg", "brand-logo.png",
+                             "already-valid.png", "quang-cao-về.png", "tiny.png"])
+        ok(got_names == want_names, f"filenames changed:\n  got  {got_names}\n  want {want_names}")
+        ok(all(o["folder"] == "my-creatives" for o in outs),
+           f'output folder should be the source folder name, got {set(o["folder"] for o in outs)}')
 
-        # the portrait creative must not be silently cropped to a letterbox
-        horiz = next(o for o in outs if o["src"] == "referrer-analysis.png" and o["key"] == "horizontal")
-        ok(horiz["mode"] == "blur",
-           f'a 0.80:1 source into 1.91:1 should not crop; Auto chose {horiz["mode"]}')
+        # transparent sides, by default, even from a source with no alpha
+        alpha = pg.evaluate("""async () => {
+          const o = window.__t.S.outs.find(x => x.file.name === 'photo.jpg');
+          const bmp = await createImageBitmap(o.blob);
+          const c = document.createElement('canvas');
+          c.width = bmp.width; c.height = bmp.height;
+          c.getContext('2d').drawImage(bmp, 0, 0);
+          const px = c.getContext('2d').getImageData(0, 0, 1, 1).data;
+          const mid = c.getContext('2d').getImageData(bmp.width>>1, bmp.height>>1, 1, 1).data;
+          return { cornerAlpha: px[3], centreAlpha: mid[3], ext: o.ext };
+        }""")
+        ok(alpha["ext"] == "png", f'transparent padding needs PNG, got .{alpha["ext"]}')
+        ok(alpha["cornerAlpha"] == 0,
+           f'the padded corner is not transparent (alpha {alpha["cornerAlpha"]})')
+        checker = pg.evaluate("() => getComputedStyle(document.querySelector('.card .ph'))"
+                              ".backgroundImage.includes('gradient')")
+        ok(checker, "the preview has no checkerboard, so transparent padding reads as black")
+        ok(alpha["centreAlpha"] == 255,
+           f'the image itself went transparent (alpha {alpha["centreAlpha"]})')
+
+        # ---- no metadata rides along ----------------------------------
+        for r in pg.evaluate(RAW_B64):
+            raw = base64.b64decode(r["b64"])
+            for marker in (b"tEXt", b"iTXt", b"zTXt", b"iCCP", b"eXIf", b"Exif\x00"):
+                ok(marker not in raw,
+                   f'{r["name"]} carries {marker.decode("latin1")} metadata')
 
         # ---- the ZIP --------------------------------------------------
         zb = base64.b64decode(pg.evaluate(ZIP_B64))
@@ -263,8 +336,12 @@ def run():
                    f"{info.filename} unzips at {im.size}, expected {(want['aw'], want['ah'])}")
             except Exception as e:
                 ok(False, f"{info.filename} did not unzip: {e}")
-        ok(any("logo_horizontal_1200x300/" in n for n in zf.namelist()),
-           "the ZIP has no folder per asset slot")
+        dirs = {n.split("/")[0] for n in zf.namelist()}
+        ok(dirs == {"my-creatives"}, f"the ZIP should hold ONE folder named after the source: {dirs}")
+        ok(all(n.count("/") == 1 for n in zf.namelist()),
+           "the ZIP has sub-folders; it should be one flat folder")
+        ok(sorted(n.split("/")[1] for n in zf.namelist()) == got_names,
+           "the ZIP renamed the files")
         ok(any("về" in n for n in zf.namelist()),
            "the non-ASCII filename did not survive the ZIP")
 
@@ -272,12 +349,15 @@ def run():
         res = pg.evaluate(SAVE_TO_FOLDER)
         w = res["written"]
         ok(len(w) == len(outs), f"saved {len(w)} files to the folder, expected {len(outs)}")
-        ok(all(k.startswith("MyPictures/google-ready/") for k in w),
-           f"files were not written into <folder>/google-ready/: {list(w)[:3]}")
-        ok(any("/google-ready/logo_horizontal_1200x300/" in k for k in w),
-           "the folder write did not create one subfolder per asset slot")
+        ok(all(k.startswith("MyPictures/MyPictures/") for k in w),
+           f"files were not written into a folder that keeps its name: {list(w)[:3]}")
+        ok(all(k.count("/") == 2 for k in w),
+           f"the folder write made sub-folders; it should be flat: {list(w)[:3]}")
+        ok(sorted(k.split("/")[-1] for k in w) == got_names,
+           "the folder write renamed the files")
         ok(all(v > 0 for v in w.values()), "a zero-byte file was written")
-        ok("google-ready" in res["status"], f'status line after saving reads "{res["status"]}"')
+        ok("MyPictures/MyPictures" in res["status"],
+           f'status line after saving reads "{res["status"]}"')
 
         # ---- performance max adds the vertical ------------------------
         pg.evaluate("() => [...document.querySelectorAll('#camp button')]"
@@ -288,10 +368,12 @@ def run():
         pg.wait_for_function("() => !window.__t.S.busy && window.__t.S.outs.length > 0",
                              timeout=120000)
         pouts = pg.evaluate(READ_OUTS)
+        ok(len(pouts) == 6, f"Performance Max should also give 6 files out, got {len(pouts)}")
         vert = [o for o in pouts if o["key"] == "vertical"]
-        ok(len(vert) == 5, f"Performance Max should make 5 vertical images, got {len(vert)}")
-        ok(all((o["aw"], o["ah"]) == (960, 1200) for o in vert),
-           "a Performance Max vertical is not 960x1200")
+        ok(vert and all((o["aw"], o["ah"]) == (960, 1200) for o in vert),
+           "the Performance Max vertical is missing or is not 960x1200")
+        ok({"horizontal", "square", "logo_square"} <= {o["key"] for o in pouts},
+           f'Performance Max required slots not covered: {sorted({o["key"] for o in pouts})}')
         ok(all(o["key"] != "vertical_916" for o in pouts),
            "Performance Max produced a 9:16 image, which it has no slot for")
 
@@ -303,13 +385,28 @@ def run():
         douts = pg.evaluate(READ_OUTS)
         sizes = {(o["key"], o["aw"], o["ah"]) for o in douts}
         ok(("vertical", 960, 1200) in sizes, "Demand Gen is missing the 4:5 vertical")
-        ok(("vertical_916", 1080, 1920) in sizes, "Demand Gen is missing the 9:16 Shorts vertical")
+        ok(len(douts) == 6, f"Demand Gen should also give 6 files out, got {len(douts)}")
+
+        # ---- the every-size escape hatch still works ------------------
+        pg.evaluate("() => [...document.querySelectorAll('#camp button')]"
+                    ".find(b => b.textContent.includes('Responsive')).click()")
+        pg.check("#every")
+        pg.click("#go")
+        pg.wait_for_function("() => !window.__t.S.busy && window.__t.S.outs.length > 0", timeout=180000)
+        eouts = pg.evaluate(READ_OUTS)
+        ok(len(eouts) == 17, f"every-size should rebuild all 17 files, got {len(eouts)}")
+        ok(len({o["name"] for o in eouts}) == len(eouts),
+           "every-size produced duplicate filenames, which would overwrite")
+        pg.uncheck("#every")
 
         # ---- contrast + errors ---------------------------------------
         c = pg.evaluate(CONTRAST)
         ok(c["examined"] > 25, f'the contrast walker only examined {c["examined"]} elements')
         ok(not c["skipped"], "contrast walker could not read: " + json.dumps(c["skipped"][:5]))
         ok(not c["bad"], "text below WCAG AA: " + json.dumps(c["bad"][:6]))
+        pg.evaluate("() => [...document.querySelectorAll('#camp button')].find(b => b.textContent.includes('Responsive')).click()")
+        pg.click("#go")
+        pg.wait_for_function("() => !window.__t.S.busy && window.__t.S.outs.length > 0", timeout=180000)
         pg.screenshot(path=str(ROOT / "test" / "panel.png"), full_page=False)
         ok(not errors, "console errors: " + "; ".join(errors[:5]))
         b.close()

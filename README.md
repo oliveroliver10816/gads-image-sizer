@@ -3,8 +3,9 @@
 Turn any pile of images into the exact image assets Google Ads Editor accepts — in the browser,
 or in bulk from the command line.
 
-- **Panel:** `index.html` — drop images or a whole folder, get every valid size, download one at a
-  time or as a ZIP with one folder per asset slot. Runs entirely in the browser; no upload, no
+- **Panel:** `index.html` — drop 5–6 creatives or a whole folder and get them back at the Google
+  size each one fits best, with your filenames and folder name intact. Download individually, as a
+  ZIP, or straight back into the folder you picked. Runs entirely in the browser; no upload, no
   server, no build step. Works offline from a saved file.
 - **CLI:** `gads_resize.py` — same logic for a folder of hundreds.
 - **Reference:** `specs.html` — the exact sizes, quoted from Google, plus why Editor posts a
@@ -53,41 +54,76 @@ Two places where Google contradicts itself, both handled here:
 Google publishes **no ratio tolerance** anywhere, so always output exact pixel dimensions rather
 than something close.
 
+## What it does with a set of images
+
+**One image in, one image out.** Each creative is converted to the single Google size it fits
+closest, so nothing is duplicated across three folders. Across the set every slot gets filled —
+required slots get first pick, so the ad always has its 1.91:1 and its 1:1 even when none of your
+images is naturally square.
+
+- **Filenames are kept exactly.** A size is appended only when one image has to fill two slots
+  (which happens if you hand it fewer images than Google requires), because otherwise two files
+  would overwrite each other. The extension becomes `.png` when the output carries transparency.
+- **The folder keeps its name.** One flat folder, named after the folder you dropped in.
+- **Sides are transparent by default** — the image is scaled to fit and the leftover space is left
+  clear. Nothing is cropped, nothing is boxed in.
+- **No metadata is written.** No EXIF, no ICC profile, no PNG text chunks, no dpi — proved by a test
+  that feeds in a file stuffed with all of it and reads the output back.
+- An **optional** slot is skipped rather than filled past Google's own *"Blank space shouldn't take
+  up more than 80% of the image"* line. Required slots are always filled, with a warning if they end
+  up mostly empty.
+
+`--every-size` restores the old behaviour: every size from every image.
+
 ## Command line
 
 ```
 pip install Pillow
-python3 gads_resize.py ./my-images
+python3 gads_resize.py ./my-ads
 ```
 
-Output lands in `./my-images/google-ready/<asset>_<size>/`, one folder per asset slot, so Editor's
-image picker can be pointed straight at the folder it needs.
+Output lands in `./my-ads/my-ads/` — one flat folder that keeps the name, with your own filenames.
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--type rda\|pmax\|demandgen` | `rda` | which campaign's asset list to build |
-| `--mode auto\|crop\|pad\|blur` | `auto` | how a shape change is handled |
-| `--pad auto\|white\|black\|transparent\|#rrggbb` | `auto` | `auto` samples the image's own edge colour |
-| `--format auto\|png\|jpg` | `auto` | `auto` keeps PNG unless it breaks 5120 KB |
-| `--only detect\|image\|logo\|all` | `detect` | `detect` sends files named `*logo*` down the logo path |
+| `--type rda\|pmax\|demandgen` | `rda` | which campaign's asset list to fill |
+| `--mode fit\|crop\|blur\|auto` | `fit` | `fit` scales the whole image in and pads the rest |
+| `--pad transparent\|auto\|white\|black\|#rrggbb` | `transparent` | `auto` samples the image's own edge colour |
+| `--format auto\|png\|jpg` | `auto` | `auto` writes PNG, which transparency needs |
+| `--only detect\|image\|logo\|all` | `detect` | `detect` sends files named `*logo*` to the logo slots |
+| `--every-size` | off | every size from every image, size appended to each name |
 | `--no-upscale` | off | never enlarge; write the biggest valid size that fits honestly |
 | `--recursive` | off | walk subfolders |
-| `--out DIR` | `<folder>/google-ready` | somewhere else |
+| `--out DIR` | `<folder>/<folder name>` | somewhere else |
 | `--check` | — | report what Editor would say, write nothing |
 
 `--check` first, always:
 
 ```
-$ python3 gads_resize.py ./creatives --check
-FAIL referrer-analysis.png    1122x1402  matches no Responsive Display Ad image slot
-OK   hero-wide.png            1200x628   Horizontal
+$ python3 gads_resize.py ./my-ads --check
+FAIL hero.png     1122x1402  matches no Responsive Display Ad image slot
+OK   promo.png    1200x628   Horizontal
+```
+
+A run reads like this — each image sorted into the size that suits it:
+
+```
+$ python3 gads_resize.py ./my-ads
+brand-logo.png   -> Square logo   1200x1200 pad   83 KB  brand-logo.png
+hero.png         -> Square        1200x1200 pad    8 KB  hero.png
+promo.jpg        -> Horizontal    1200x628  pad    4 KB  promo.png
+proof.png        -> Vertical       900x1600 pad    7 KB  proof.png
+trust.png        -> Horizontal    1200x628  pad    4 KB  trust.png
 ```
 
 ## How a shape change is handled
 
-`auto` compares how much of the source survives a crop. Above 62% it crops. Below that, cropping is
-destroying the creative rather than reframing it, so it keeps the whole picture and fills the rest —
-a blurred blow-up of the image for photographs, a flat colour for logos.
+`fit`, the default, scales the whole image down to fit and leaves the rest transparent. Nothing is
+cropped and nothing is stretched.
+
+`auto` compares how much of the source survives a crop: above 62% it crops, below that it keeps the
+whole picture on a blurred blow-up of itself. `crop` and `blur` force either one, and per-image
+overrides sit on each result card in the panel.
 
 Google's own guidance says *"Blank space shouldn't take up more than 80% of the image"*, so both
 tools report the padding percentage whenever flat colour takes over a frame.
