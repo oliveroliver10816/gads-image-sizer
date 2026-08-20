@@ -52,8 +52,13 @@ with sync_playwright() as pw:
 # every external source link must be one we actually fetched
 html = (ROOT / "specs.html").read_text()
 ids = set(re.findall(r'support\.google\.com/google-ads/answer/(\d+)', html))
-known = {"17090561", "7005917", "17091269", "17091672"}
+known = {"17090561", "7005917", "17091269", "17091672", "9823397", "17140672"}
 ok(ids == known, f"specs.html cites {sorted(ids)}, expected {sorted(known)}")
+
+# the corrected verdict must not regress to the old, wrong one
+ok("invented" not in html.lower(), "specs.html still calls the 9:16 row invented")
+ok("900 × 1600" in html and "600 × 1067" in html, "specs.html lost the RDA 9:16 numbers")
+ok("1080 × 1920" in html, "specs.html lost the Demand Gen 9:16 recommended size")
 
 print(f"{checks - len(fails)}/{checks} checks passed")
 if fails:

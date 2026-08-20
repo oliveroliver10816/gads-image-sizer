@@ -89,8 +89,15 @@ def main():
     rda = dict((a["key"], a) for a in j[1]["rda"])
     if (rda["horizontal"]["w"], rda["horizontal"]["h"]) != (1200, 628):
         fails.append("RDA horizontal is not 1200x628")
-    if "vertical" in rda:
-        fails.append("RDA has a vertical image asset - Google's spec page lists none")
+    if (rda["vertical"]["w"], rda["vertical"]["h"]) != (900, 1600):
+        fails.append("RDA vertical is not 900x1600 (best-practices page answer/9823397)")
+    if rda["vertical"]["required"]:
+        fails.append("RDA vertical is optional - minimum 0 images")
+    dg = dict((a["key"], a) for a in j[1]["demandgen"])
+    if (dg["vertical"]["w"], dg["vertical_916"]["w"]) != (960, 1080):
+        fails.append("Demand Gen must carry both a 4:5 and a 9:16 vertical")
+    if dict((a["key"], a) for a in j[1]["pmax"]).get("vertical", {}).get("ratio") != "4:5":
+        fails.append("Performance Max vertical must be 4:5, it has no 9:16 image asset")
     if j[0] != 5242880:
         fails.append("max file size is not 5120 KB")
 

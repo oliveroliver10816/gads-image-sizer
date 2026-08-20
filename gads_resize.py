@@ -31,6 +31,7 @@ SPEC = {
         "assets": [
             ("horizontal",      "image", "Horizontal",      "1.91:1", 1200,  628, 600, 314, True),
             ("square",          "image", "Square",          "1:1",    1200, 1200, 300, 300, True),
+            ("vertical",        "image", "Vertical",        "9:16",    900, 1600, 600, 1067, False),
             ("logo_square",     "logo",  "Square logo",     "1:1",    1200, 1200, 128, 128, False),
             ("logo_horizontal", "logo",  "Horizontal logo", "4:1",    1200,  300, 512, 128, False),
         ],
@@ -51,6 +52,7 @@ SPEC = {
             ("horizontal",      "image", "Horizontal",      "1.91:1", 1200,  628, 600, 314, True),
             ("square",          "image", "Square",          "1:1",    1200, 1200, 300, 300, True),
             ("vertical",        "image", "Vertical",        "4:5",     960, 1200, 480, 600, False),
+            ("vertical_916",    "image", "Vertical (Shorts)","9:16",  1080, 1920, 600, 1067, False),
             ("logo_square",     "logo",  "Square logo",     "1:1",    1200, 1200, 144, 144, True),
         ],
     },

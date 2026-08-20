@@ -13,30 +13,42 @@ Bob's Google Ads Editor posted a campaign and an ad group and **zero ads**. Scre
 *"Invalid Image. To post, use a different image."* plus a yellow *"your image dimensions appear to
 violate Google Ads Editorial Guidelines"*.
 
-⭐ **Diagnosis: 1122 × 1402 is exactly 4:5, and a responsive display ad has NO vertical image
-slot** — only 1.91:1 and 1:1 (plus 1:1 and 4:1 logos). The image asset is required, so the ad
-could not post; the campaign and ad group had no fault of their own and went up alone. The same
-file would be **valid untouched** as a Performance Max / Demand Gen vertical asset.
+⭐ **Diagnosis: 1122 × 1402 is 4:5 (to within 0.04%), and a responsive display ad's vertical slot is
+9:16, not 4:5.** RDA takes 1.91:1, 1:1 and 9:16; 4:5 belongs to Performance Max and Demand Gen. So it
+matched no slot. An image asset is required, so the ad could not post; the campaign and ad group had
+no fault of their own and went up alone.
 
-⚠️ **The ChatGPT table he was working from has one invented row:** *"Vertical image 9:16
-900 × 1600, min 600 × 1067"*. **No Google Ads campaign type takes a 9:16 image asset** — 9:16 is a
-*video* ratio. The vertical *image* is **4:5 at 960 × 1200**, min 480 × 600. The other four rows
-of his table are correct.
+🛑 **CORRECTION, recorded — my first verdict was WRONG and nearly shipped.** I told him the ChatGPT
+row *"Vertical image 9:16 900 × 1600, min 600 × 1067"* was **invented** and that no campaign type
+takes a 9:16 image asset. It is **verbatim off Google's own RDA best-practices page**
+(`answer/9823397`), which also states *"Responsive display ads let you upload up to 15 images in 3
+aspect ratios: horizontal, square, and vertical."* **All five rows of his table were correct.**
+Caught by the independent verification sub-agent, then re-read first-hand before publishing.
+⭐ **The real gap: the table gave him the right shape; the image he generated was 4:5, not 9:16.**
+See [[verification-agent-caught-an-inverted-verdict]].
 
 ## The verified spec (fetched 2026-08-20, verbatim)
 
-`specs.json` holds it, with the source URLs. Max file **5120 KB**, **.jpg / .png only**, all three.
+`specs.json` holds it, with every source URL.
 
-- **RDA** (`answer/17090561`): Horizontal 1.91:1 1200×628 (min 600×314) REQ · Square 1:1 1200×1200
-  (min 300×300) REQ · Square logo 1:1 1200×1200 (min 128×128) · Horizontal logo 4:1 1200×300
-  (min 512×128). **No vertical.**
-- **PMax** (`answer/17091269`): adds Vertical 4:5 960×1200 (min 480×600); square logo REQUIRED.
-- **Demand Gen** (`answer/17091672`): same as PMax minus the 4:1 logo; ⚠️ **square logo minimum is
-  144×144, not 128×128.**
+- **RDA**: Horizontal 1.91:1 1200×628 (min 600×314) REQ · Square 1:1 1200×1200 (min 300×300) REQ ·
+  **Vertical 9:16 900×1600 (min 600×1067), OPTIONAL — on `answer/9823397` only, absent from the
+  specs page `answer/17090561`** · Square logo 1:1 1200×1200 (min 128×128) · Horizontal logo 4:1
+  1200×300 (min 512×128). Both logos optional.
+- **PMax** (`answer/17091269`): Vertical is **4:5** 960×1200 (min 480×600). **No 9:16 image at all** —
+  its 9:16 is video. Square logo REQUIRED.
+- **Demand Gen** (`answer/17091672` + `answer/17140672`): takes **BOTH** verticals — 4:5 960×1200 and
+  **9:16 1080×1920 (min 600×1067, aimed at YouTube Shorts)**. ⚠️ **Square logo minimum 144×144**, it
+  is REQUIRED, and there is **no 4:1 logo**.
+- ⚠️ **Nowhere does Google publish a ratio tolerance.** Always write exact pixels.
+- ⚠️ **"5120 KB" is absent from the RDA specs page and the whole Demand Gen page** — it is sourced
+  from `answer/9823397` ("All images have a maximum file size of 5120 KB"), `answer/7005917`, and the
+  PMax table. ⚠️ Google never writes ".jpg and .png **only**"; the format line appears once, on the
+  PMax page, which then contradicts its own table (5MB vs 5120 KB).
 
-⚠️ **Google's own docs contradict each other on the RDA square**: `answer/17090561` recommends
-**600 × 600**, while `answer/7005917` and the master specs page say **1200 × 1200**. Recommended is
-not a ceiling, so we write 1200 × 1200, which satisfies both. Recorded on the page.
+⚠️ **Second contradiction, on the RDA square**: `answer/17090561` recommends **600 × 600**, while
+`answer/7005917` and the master specs page say **1200 × 1200**. Recommended is not a ceiling, so we
+write 1200 × 1200, which satisfies both. Both contradictions are stated on the page, not smoothed over.
 
 ## What was built
 
@@ -97,14 +109,13 @@ See memory [[google-ads-image-creative-rules]] — the button ruling was already
 
 ## Tests
 
-`test_spec_sync.py` (3-way spec identity + ratio self-consistency) · `test_resize.py` 65 checks ·
-`test_panel.py` 101 checks in a real browser, decoding every produced image and unzipping the ZIP ·
-`test_specs_page.py` 16 checks (contrast, overflow at 3 widths, dead links, console errors).
+`test_spec_sync.py` (3-way spec identity + ratio self-consistency) · `test_resize.py` 79 checks ·
+`test_panel.py` 139 checks in a real browser, decoding every produced image and unzipping the ZIP ·
+`test_specs_page.py` 19 checks (contrast, overflow at 3 widths, dead links, console errors).
 **All four green.** Every one was proved to fail by deliberately breaking the thing it guards.
 
 ## Open
 
-- Nothing is pending on us. Bob's next step is to re-post the ad with the resized images, or move
-  that creative to a campaign type that has a vertical slot.
+- Nothing is pending on us. Bob's next step is to re-post the ad with the resized images.
 - Not built: focal-point / face-aware cropping. Centre crop plus the per-card override covers it for
   now; a saliency pass is the obvious next feature if he asks.

@@ -91,24 +91,30 @@ footer{border-top:1px solid var(--line);padding:20px 30px 40px;color:var(--mut2)
       <dl class="kv">
         <dt>name</dt><dd>referrer-analysis.png</dd>
         <dt>size</dt><dd class="m">1122 × 1402 px, 1.0 MB</dd>
-        <dt>ratio</dt><dd class="m">0.800 : 1 — that is exactly <b>4:5 portrait</b></dd>
+        <dt>ratio</dt><dd class="m">0.800 : 1 — that is <b>4:5 portrait</b>, to within 0.04%</dd>
         <dt>slot</dt><dd>you put it in a <b>Responsive Display Ad</b></dd>
       </dl>
-      <p style="margin-bottom:0">A responsive display ad takes two image shapes: <b>1.91:1</b> and <b>1:1</b>. It has
-      <b>no portrait slot at all</b>. So Editor answered <i>“Invalid Image. To post, use a different image.”</i>,
-      and the yellow <i>“your image dimensions appear to violate…”</i> line is the same complaint
-      worded as a warning. The image asset is a required part of the ad, so the ad could not post.
+      <p>A responsive display ad takes three image shapes: <b>1.91:1</b>, <b>1:1</b> and
+      <b>9:16</b>. Yours is <b>4:5</b>. That is a real Google Ads shape — but it belongs to
+      Performance Max and Demand Gen, <b>not</b> to responsive display. So it matched no slot, Editor
+      answered <i>“Invalid Image. To post, use a different image.”</i>, and the yellow
+      <i>“your image dimensions appear to violate…”</i> line is the same complaint worded as a warning.</p>
+      <p style="margin-bottom:0">An image asset is a required part of the ad, so the ad could not post.
       The campaign and the ad group had nothing wrong with them, so they went up on their own — which is
       why you ended up with a campaign, an ad group, and no ads inside it.</p>
     </div>
     <div class="card ok">
       <h3>The part worth knowing</h3>
-      <p>1122 × 1402 is not a broken file. It is a <b>textbook 4:5 vertical asset</b> and it is well over
-      the 480 × 600 minimum. That exact file would be accepted, untouched, as a vertical image in a
-      <b>Performance Max</b> or <b>Demand Gen</b> campaign.</p>
-      <p style="margin-bottom:0">It is only invalid because of the ad type you chose. So there are two
-      ways forward, and both are one step: re-shape the image to 1.91:1 and 1:1 for the display ad, or
-      keep the shape and run it where a vertical asset exists.</p>
+      <p>1122 × 1402 is not a broken file. It is the <b>4:5 vertical shape</b> that Performance Max and
+      Demand Gen both take, and it is more than twice their 480 × 600 minimum. It is only invalid
+      because of the ad type you chose.</p>
+      <p>The trap is that <b>“vertical” means a different ratio in each campaign type</b>: responsive
+      display wants <b>9:16</b>, Performance Max wants <b>4:5</b>, and Demand Gen accepts both. A
+      vertical file is not portable between them.</p>
+      <p style="margin-bottom:0">Two ways forward, each one step: re-shape it to 1.91:1 and 1:1 (and
+      9:16 if you want the vertical placements) for the display ad, or keep it as it is and run it in
+      Performance Max. Google publishes no ratio tolerance anywhere, so the safe move is to output the
+      exact recommended pixels rather than trust 0.04% of slack.</p>
     </div>
   </div>
 </section>
@@ -125,11 +131,12 @@ footer{border-top:1px solid var(--line);padding:20px 30px 40px;color:var(--mut2)
         <tbody>
           <tr><td>Horizontal image</td><td class="s">1.91:1</td><td class="n">1200 × 628</td><td class="s">600 × 314</td><td class="s">1–15, rec 5</td><td><span class="pill req">REQUIRED</span></td></tr>
           <tr><td>Square image</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">300 × 300</td><td class="s">1–15, rec 5</td><td><span class="pill req">REQUIRED</span></td></tr>
+          <tr class="opt"><td>Vertical image</td><td class="s">9:16</td><td class="n">900 × 1600</td><td class="s">600 × 1067</td><td class="s">0–15</td><td><span class="pill no">optional</span></td></tr>
           <tr class="opt"><td>Square logo</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">128 × 128</td><td class="s">1–5, rec 1</td><td><span class="pill no">optional</span></td></tr>
           <tr class="opt"><td>Horizontal logo</td><td class="s">4:1</td><td class="n">1200 × 300</td><td class="s">512 × 128</td><td class="s">1–5, rec 1</td><td><span class="pill no">optional</span></td></tr>
         </tbody>
       </table></div>
-      <p class="mutp" style="font-size:13px;margin-bottom:0">There is no third image shape. <a href="https://support.google.com/google-ads/answer/17090561?hl=en">Spec page</a> · <a href="https://support.google.com/google-ads/answer/7005917?hl=en">create page</a></p>
+      <p class="mutp" style="font-size:13px;margin-bottom:0"><b style="color:var(--warn)">Google contradicts itself on the vertical.</b> The <a href="https://support.google.com/google-ads/answer/17090561?hl=en">specs page</a> lists only 1.91:1 and 1:1. The <a href="https://support.google.com/google-ads/answer/9823397?hl=en">best-practices page</a> lists 9:16 as well and says outright: <q>Responsive display ads let you upload up to 15 images in 3 aspect ratios: horizontal, square, and vertical.</q> It is optional either way — minimum 0 images. Also: <a href="https://support.google.com/google-ads/answer/7005917?hl=en">create page</a></p>
     </div>
 
     <div class="card">
@@ -144,7 +151,7 @@ footer{border-top:1px solid var(--line);padding:20px 30px 40px;color:var(--mut2)
           <tr class="opt"><td>Horizontal logo</td><td class="s">4:1</td><td class="n">1200 × 300</td><td class="s">512 × 128</td><td class="s">1, up to 5</td><td><span class="pill no">optional</span></td></tr>
         </tbody>
       </table></div>
-      <p class="mutp" style="font-size:13px;margin-bottom:0"><a href="https://support.google.com/google-ads/answer/17091269?hl=en">Spec page</a></p>
+      <p class="mutp" style="font-size:13px;margin-bottom:0">Vertical here is <b>4:5</b>, not 9:16. Performance Max has no 9:16 image asset at all — its 9:16 is video. <a href="https://support.google.com/google-ads/answer/17091269?hl=en">Spec page</a></p>
     </div>
 
     <div class="card">
@@ -155,10 +162,11 @@ footer{border-top:1px solid var(--line);padding:20px 30px 40px;color:var(--mut2)
           <tr><td>Horizontal image</td><td class="s">1.91:1</td><td class="n">1200 × 628</td><td class="s">600 × 314</td><td class="s">1–20, rec 3</td><td><span class="pill req">REQUIRED</span></td></tr>
           <tr><td>Square image</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">300 × 300</td><td class="s">1–20, rec 3</td><td><span class="pill req">REQUIRED</span></td></tr>
           <tr class="opt"><td>Vertical image</td><td class="s">4:5</td><td class="n">960 × 1200</td><td class="s">480 × 600</td><td class="s">1–20, rec 3</td><td><span class="pill no">optional</span></td></tr>
+          <tr class="opt"><td>Vertical image</td><td class="s">9:16</td><td class="n">1080 × 1920</td><td class="s">600 × 1067</td><td class="s">optional</td><td><span class="pill no">optional</span></td></tr>
           <tr><td>Square logo</td><td class="s">1:1</td><td class="n">1200 × 1200</td><td class="s">144 × 144</td><td class="s">1–5, rec 1</td><td><span class="pill req">REQUIRED</span></td></tr>
         </tbody>
       </table></div>
-      <p class="mutp" style="font-size:13px;margin-bottom:0">Note the logo minimum is 144, not 128. <a href="https://support.google.com/google-ads/answer/17091672?hl=en">Spec page</a></p>
+      <p class="mutp" style="font-size:13px;margin-bottom:0">The only campaign type that takes <b>both</b> verticals; the 9:16 is aimed at YouTube Shorts. Logo minimum is 144, not 128, and there is no 4:1 logo here. <a href="https://support.google.com/google-ads/answer/17091672?hl=en">Spec page</a> · <a href="https://support.google.com/google-ads/answer/17140672?hl=en">image assets</a></p>
     </div>
 
   </div>
@@ -166,29 +174,31 @@ footer{border-top:1px solid var(--line);padding:20px 30px 40px;color:var(--mut2)
     <div class="card full">
       <h3>Applies to all three</h3>
       <ul>
-        <li><b>Max file size 5120 KB</b> per image.</li>
-        <li><b>.jpg and .png only.</b> Not WebP, not GIF, not SVG.</li>
+        <li><b>Max file size 5120 KB</b> per image — stated on the responsive display best-practices page (<q>All images have a maximum file size of 5120 KB</q>), the create page, and per-row on the Performance Max table.</li>
+        <li><b>Upload .jpg or .png.</b> Google's wording is <q>Upload images as .jpg or .png with a maximum size of 5MB</q>, on the Performance Max page. It never uses the word “only”, and no page mentions WebP either way — so treat jpg/png as the supported set rather than a published ban on everything else.</li>
         <li>If you only ever make two sizes, make <b>1200 × 628</b> and <b>1200 × 1200</b>. Google's own master page says those two <q>ensure your assets can serve across the majority of Google's network and placements</q>.</li>
-        <li>A 4:1 logo is optional in every campaign type. Unless you have a genuinely wide logo lockup, skip it — squeezing a square mark into 4:1 leaves 75% of the frame empty, which runs into the blank-space guidance in section 04.</li>
+        <li>A 4:1 logo is optional in every campaign type and does not exist in Demand Gen. Unless you have a genuinely wide logo lockup, skip it — squeezing a square mark into 4:1 leaves 75% of the frame empty, which runs into the blank-space guidance in section 04.</li>
+        <li><b>Nowhere does Google publish a ratio tolerance.</b> Your file is 4:5 to within 0.04% and that still tells you nothing about what Editor will accept, so always output the exact pixel dimensions rather than something merely close.</li>
       </ul>
       <p class="mutp" style="font-size:13px;margin-bottom:0">One conflict in Google's own docs, for the record: the responsive-display spec page recommends <span class="m">600 × 600</span> for the square image while the create page and the master specs page both say <span class="m">1200 × 1200</span>. Recommended is not a ceiling, so 1200 × 1200 satisfies both and is what the tool writes.</p>
     </div>
 </section>
 
 <section>
-  <h2><span class="num">03</span>Where the table you were given is wrong</h2>
-  <p class="lede">Four of the five rows are right. One is invented, and it is the row that broke your upload.</p>
+  <h2><span class="num">03</span>The table you were given</h2>
+  <p class="lede">All five rows are correct, and they are quoted from Google's own best-practices page for responsive display ads. The table was not what let you down.</p>
   <div class="tblwrap"><table>
     <thead><tr><th>Row you had</th><th>Verdict</th><th>What Google actually says</th></tr></thead>
     <tbody>
       <tr><td class="n">Landscape 1.91:1 · 1200 × 628 · min 600 × 314</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Exactly right.</td></tr>
-      <tr><td class="n">Square 1:1 · 1200 × 1200 · min 300 × 300</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right. One page says 600 × 600 is enough; 1200 × 1200 is safe everywhere.</td></tr>
-      <tr><td class="strike">Vertical 9:16 · 900 × 1600 · min 600 × 1067</td><td><span class="pill" style="background:rgba(255,128,113,.16);color:var(--bad)">INVENTED</span></td>
-          <td><b class="fix">No Google Ads campaign type takes a 9:16 image asset.</b> 9:16 is a <i>video</i> ratio. The vertical <i>image</i> is <b>4:5 at 960 × 1200</b>, minimum 480 × 600 — and a responsive display ad has no vertical image slot at all. Feeding a portrait file to a display ad is exactly what produced “Invalid Image”.</td></tr>
-      <tr><td class="n">Square logo 1:1 · 1200 × 1200 · min 128 × 128</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right for display and Performance Max. Demand Gen wants 144 × 144 minimum.</td></tr>
-      <tr><td class="n">Landscape logo 4:1 · 1200 × 300 · min 512 × 128</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right.</td></tr>
+      <tr><td class="n">Square 1:1 · 1200 × 1200 · min 300 × 300</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right. One Google page says 600 × 600 and two say 1200 × 1200, so 1200 × 1200 is the safe one.</td></tr>
+      <tr><td class="n">Vertical 9:16 · 900 × 1600 · min 600 × 1067</td><td><span class="pill req">CORRECT</span></td>
+          <td>Exactly right for a responsive display ad, word for word off <a href="https://support.google.com/google-ads/answer/9823397?hl=en">answer/9823397</a> — which is also the only Google page that lists it. <b class="fix">The gap is that you then made a 4:5 file, not a 9:16 one.</b> 900 × 1600 is 0.5625:1; your 1122 × 1402 is 0.800:1. The table told you the right shape and the image did not come out that shape.</td></tr>
+      <tr><td class="n">Square logo 1:1 · 1200 × 1200 · min 128 × 128</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right for display and Performance Max. Demand Gen wants 144 × 144 minimum, and there it is required rather than optional.</td></tr>
+      <tr><td class="n">Landscape logo 4:1 · 1200 × 300 · min 512 × 128</td><td><span class="pill req">CORRECT</span></td><td class="mutp">Right. Optional in every campaign type, and absent from Demand Gen.</td></tr>
     </tbody>
   </table></div>
+  <p class="mutp" style="margin-top:14px">The one thing worth carrying away: <b>“vertical” is not one shape.</b> Responsive display means 9:16 by it, Performance Max means 4:5, and Demand Gen accepts both. A vertical asset built for one campaign type is the wrong file for another, and that is exactly the mismatch that produced your error.</p>
 </section>
 
 <section>

@@ -5,41 +5,216 @@
     "rda_create": "https://support.google.com/google-ads/answer/7005917",
     "pmax": "https://support.google.com/google-ads/answer/17091269",
     "demandgen": "https://support.google.com/google-ads/answer/17091672",
-    "master": "https://support.google.com/google-ads/answer/13676244"
+    "master": "https://support.google.com/google-ads/answer/13676244",
+    "rda_best_practices": "https://support.google.com/google-ads/answer/9823397",
+    "demandgen_images": "https://support.google.com/google-ads/answer/17140672"
   },
   "maxFileBytes": 5242880,
   "maxFileLabel": "5120 KB",
-  "formats": ["jpg", "png"],
+  "formats": [
+    "jpg",
+    "png"
+  ],
   "campaigns": {
     "rda": {
       "label": "Responsive Display Ad",
-      "note": "Only these four. There is NO vertical/portrait image asset in a responsive display ad.",
+      "note": "Google contradicts itself here. The specs-and-format-requirements page lists only 1.91:1 and 1:1 images; the best-practices page lists a THIRD image shape, Vertical 9:16 at 900 x 1600, and says outright: \"Responsive display ads let you upload up to 15 images in 3 aspect ratios: horizontal, square, and vertical.\" Vertical is optional there (minimum 0 images). Note the vertical here is 9:16, NOT the 4:5 that Performance Max uses.",
       "assets": [
-        {"key":"horizontal","group":"image","label":"Horizontal","ratio":"1.91:1","w":1200,"h":628,"minW":600,"minH":314,"required":true,"qty":"1-15, recommended 5"},
-        {"key":"square","group":"image","label":"Square","ratio":"1:1","w":1200,"h":1200,"minW":300,"minH":300,"required":true,"qty":"1-15, recommended 5","docNote":"The specs page recommends 600 x 600; the create-an-ad page and the master specs page both say 1200 x 1200. 1200 x 1200 satisfies both, so that is what we output."},
-        {"key":"logo_square","group":"logo","label":"Square logo","ratio":"1:1","w":1200,"h":1200,"minW":128,"minH":128,"required":false,"qty":"1-5, recommended 1"},
-        {"key":"logo_horizontal","group":"logo","label":"Horizontal logo","ratio":"4:1","w":1200,"h":300,"minW":512,"minH":128,"required":false,"qty":"1-5, recommended 1"}
+        {
+          "key": "horizontal",
+          "group": "image",
+          "label": "Horizontal",
+          "ratio": "1.91:1",
+          "w": 1200,
+          "h": 628,
+          "minW": 600,
+          "minH": 314,
+          "required": true,
+          "qty": "1-15, recommended 5"
+        },
+        {
+          "key": "square",
+          "group": "image",
+          "label": "Square",
+          "ratio": "1:1",
+          "w": 1200,
+          "h": 1200,
+          "minW": 300,
+          "minH": 300,
+          "required": true,
+          "qty": "1-15, recommended 5",
+          "docNote": "The specs page recommends 600 x 600; the create-an-ad page and the master specs page both say 1200 x 1200. 1200 x 1200 satisfies both, so that is what we output."
+        },
+        {
+          "key": "vertical",
+          "group": "image",
+          "label": "Vertical",
+          "ratio": "9:16",
+          "w": 900,
+          "h": 1600,
+          "minW": 600,
+          "minH": 1067,
+          "required": false,
+          "qty": "0-15, recommended 5-10 per ratio",
+          "docNote": "Listed on the best-practices page (answer/9823397) and absent from the specs page (answer/17090561)."
+        },
+        {
+          "key": "logo_square",
+          "group": "logo",
+          "label": "Square logo",
+          "ratio": "1:1",
+          "w": 1200,
+          "h": 1200,
+          "minW": 128,
+          "minH": 128,
+          "required": false,
+          "qty": "1-5, recommended 1"
+        },
+        {
+          "key": "logo_horizontal",
+          "group": "logo",
+          "label": "Horizontal logo",
+          "ratio": "4:1",
+          "w": 1200,
+          "h": 300,
+          "minW": 512,
+          "minH": 128,
+          "required": false,
+          "qty": "1-5, recommended 1"
+        }
       ]
     },
     "pmax": {
       "label": "Performance Max",
-      "note": "Adds a 4:5 vertical image. Still no 9:16 image asset - 9:16 is video only.",
+      "note": "Vertical here is 4:5, not the 9:16 that responsive display and Demand Gen use. There is no 9:16 image asset in Performance Max.",
       "assets": [
-        {"key":"horizontal","group":"image","label":"Horizontal","ratio":"1.91:1","w":1200,"h":628,"minW":600,"minH":314,"required":true,"qty":"4+, up to 20"},
-        {"key":"square","group":"image","label":"Square","ratio":"1:1","w":1200,"h":1200,"minW":300,"minH":300,"required":true,"qty":"4+, up to 20"},
-        {"key":"vertical","group":"image","label":"Vertical","ratio":"4:5","w":960,"h":1200,"minW":480,"minH":600,"required":false,"qty":"2+, up to 20"},
-        {"key":"logo_square","group":"logo","label":"Square logo","ratio":"1:1","w":1200,"h":1200,"minW":128,"minH":128,"required":true,"qty":"1, up to 5"},
-        {"key":"logo_horizontal","group":"logo","label":"Horizontal logo","ratio":"4:1","w":1200,"h":300,"minW":512,"minH":128,"required":false,"qty":"1, up to 5"}
+        {
+          "key": "horizontal",
+          "group": "image",
+          "label": "Horizontal",
+          "ratio": "1.91:1",
+          "w": 1200,
+          "h": 628,
+          "minW": 600,
+          "minH": 314,
+          "required": true,
+          "qty": "4+, up to 20"
+        },
+        {
+          "key": "square",
+          "group": "image",
+          "label": "Square",
+          "ratio": "1:1",
+          "w": 1200,
+          "h": 1200,
+          "minW": 300,
+          "minH": 300,
+          "required": true,
+          "qty": "4+, up to 20"
+        },
+        {
+          "key": "vertical",
+          "group": "image",
+          "label": "Vertical",
+          "ratio": "4:5",
+          "w": 960,
+          "h": 1200,
+          "minW": 480,
+          "minH": 600,
+          "required": false,
+          "qty": "2+, up to 20"
+        },
+        {
+          "key": "logo_square",
+          "group": "logo",
+          "label": "Square logo",
+          "ratio": "1:1",
+          "w": 1200,
+          "h": 1200,
+          "minW": 128,
+          "minH": 128,
+          "required": true,
+          "qty": "1, up to 5"
+        },
+        {
+          "key": "logo_horizontal",
+          "group": "logo",
+          "label": "Horizontal logo",
+          "ratio": "4:1",
+          "w": 1200,
+          "h": 300,
+          "minW": 512,
+          "minH": 128,
+          "required": false,
+          "qty": "1, up to 5"
+        }
       ]
     },
     "demandgen": {
       "label": "Demand Gen",
-      "note": "Square logo minimum is 144 x 144 here, not 128 x 128.",
+      "note": "Square logo minimum is 144 x 144 here, not 128 x 128. Demand Gen takes BOTH verticals: 4:5 at 960 x 1200 and 9:16 at 1080 x 1920, the second recommended for YouTube Shorts.",
       "assets": [
-        {"key":"horizontal","group":"image","label":"Horizontal","ratio":"1.91:1","w":1200,"h":628,"minW":600,"minH":314,"required":true,"qty":"1-20, recommended 3"},
-        {"key":"square","group":"image","label":"Square","ratio":"1:1","w":1200,"h":1200,"minW":300,"minH":300,"required":true,"qty":"1-20, recommended 3"},
-        {"key":"vertical","group":"image","label":"Vertical","ratio":"4:5","w":960,"h":1200,"minW":480,"minH":600,"required":false,"qty":"1-20, recommended 3"},
-        {"key":"logo_square","group":"logo","label":"Square logo","ratio":"1:1","w":1200,"h":1200,"minW":144,"minH":144,"required":true,"qty":"1-5, recommended 1"}
+        {
+          "key": "horizontal",
+          "group": "image",
+          "label": "Horizontal",
+          "ratio": "1.91:1",
+          "w": 1200,
+          "h": 628,
+          "minW": 600,
+          "minH": 314,
+          "required": true,
+          "qty": "1-20, recommended 3"
+        },
+        {
+          "key": "square",
+          "group": "image",
+          "label": "Square",
+          "ratio": "1:1",
+          "w": 1200,
+          "h": 1200,
+          "minW": 300,
+          "minH": 300,
+          "required": true,
+          "qty": "1-20, recommended 3"
+        },
+        {
+          "key": "vertical",
+          "group": "image",
+          "label": "Vertical",
+          "ratio": "4:5",
+          "w": 960,
+          "h": 1200,
+          "minW": 480,
+          "minH": 600,
+          "required": false,
+          "qty": "1-20, recommended 3"
+        },
+        {
+          "key": "vertical_916",
+          "group": "image",
+          "label": "Vertical (Shorts)",
+          "ratio": "9:16",
+          "w": 1080,
+          "h": 1920,
+          "minW": 600,
+          "minH": 1067,
+          "required": false,
+          "qty": "optional",
+          "docNote": "answer/17140672, recommended for YouTube Shorts."
+        },
+        {
+          "key": "logo_square",
+          "group": "logo",
+          "label": "Square logo",
+          "ratio": "1:1",
+          "w": 1200,
+          "h": 1200,
+          "minW": 144,
+          "minH": 144,
+          "required": true,
+          "qty": "1-5, recommended 1"
+        }
       ]
     }
   }

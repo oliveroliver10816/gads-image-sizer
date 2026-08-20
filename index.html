@@ -186,6 +186,9 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
       <button class="btn" id="pickFiles" type="button">Choose files</button>
       <button class="btn" id="pickFolder" type="button">Choose a folder</button>
     </div>
+    <p class="hint" id="fsnote" style="margin-top:12px" hidden>Picking a folder this way also lets the results be written straight back into it, next to the originals.</p>
+    <div style="display:none">
+    </div>
   </div>
   <input type="file" id="fileInput" multiple accept="image/*" hidden>
   <input type="file" id="dirInput" multiple webkitdirectory hidden>
@@ -199,6 +202,7 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
   <div class="bar" id="actionbar" hidden>
     <button class="btn pri" id="go" type="button">Resize everything</button>
     <button class="btn" id="zip" type="button" disabled>Download all as ZIP</button>
+    <button class="btn" id="saveDir" type="button" hidden disabled>Save into that folder</button>
     <progress id="prog" value="0" max="1" hidden></progress>
     <div class="spacer"></div>
     <span class="hint" id="status" style="margin:0"></span>
@@ -222,14 +226,15 @@ progress{width:210px;height:8px;accent-color:var(--accent)}
 const MAX_BYTES = 5242880;                 /* "5120 KB" */
 const SPEC = {
   rda: { label:"Responsive Display Ad",
-    note:"Only these four. A responsive display ad has NO vertical image asset. Feed it a portrait image and Editor answers “Invalid Image. To post, use a different image.”, and the ad silently fails to post while the campaign and ad group post fine.",
+    note:"Google contradicts itself here: the specs page lists only 1.91:1 and 1:1, the best-practices page adds Vertical 9:16 at 900 × 1600 and says responsive display ads take images “in 3 aspect ratios: horizontal, square, and vertical”. Vertical is optional. Note it is 9:16 here, NOT the 4:5 Performance Max uses — a 4:5 file matches no responsive display slot and Editor answers “Invalid Image. To post, use a different image.”",
     assets:[
       {key:"horizontal",     group:"image",label:"Horizontal",     ratio:"1.91:1",w:1200,h:628, minW:600,minH:314,required:true},
       {key:"square",         group:"image",label:"Square",         ratio:"1:1",   w:1200,h:1200,minW:300,minH:300,required:true},
+      {key:"vertical",       group:"image",label:"Vertical",       ratio:"9:16",  w:900, h:1600,minW:600,minH:1067,required:false},
       {key:"logo_square",    group:"logo", label:"Square logo",    ratio:"1:1",   w:1200,h:1200,minW:128,minH:128,required:false},
       {key:"logo_horizontal",group:"logo", label:"Horizontal logo",ratio:"4:1",   w:1200,h:300, minW:512,minH:128,required:false}]},
   pmax:{ label:"Performance Max",
-    note:"Adds a 4:5 vertical image. Still no 9:16 image asset anywhere. 9:16 is a video ratio.",
+    note:"Vertical here is 4:5, not the 9:16 that responsive display and Demand Gen use. There is no 9:16 image asset in Performance Max.",
     assets:[
       {key:"horizontal",     group:"image",label:"Horizontal",     ratio:"1.91:1",w:1200,h:628, minW:600,minH:314,required:true},
       {key:"square",         group:"image",label:"Square",         ratio:"1:1",   w:1200,h:1200,minW:300,minH:300,required:true},
@@ -237,11 +242,12 @@ const SPEC = {
       {key:"logo_square",    group:"logo", label:"Square logo",    ratio:"1:1",   w:1200,h:1200,minW:128,minH:128,required:true},
       {key:"logo_horizontal",group:"logo", label:"Horizontal logo",ratio:"4:1",   w:1200,h:300, minW:512,minH:128,required:false}]},
   demandgen:{ label:"Demand Gen",
-    note:"Square logo minimum is 144 x 144 here, not 128 x 128.",
+    note:"Square logo minimum is 144 × 144 here, not 128 × 128. Demand Gen takes BOTH verticals: 4:5 at 960 × 1200 and 9:16 at 1080 × 1920, the second aimed at YouTube Shorts.",
     assets:[
       {key:"horizontal",     group:"image",label:"Horizontal",     ratio:"1.91:1",w:1200,h:628, minW:600,minH:314,required:true},
       {key:"square",         group:"image",label:"Square",         ratio:"1:1",   w:1200,h:1200,minW:300,minH:300,required:true},
       {key:"vertical",       group:"image",label:"Vertical",       ratio:"4:5",   w:960, h:1200,minW:480,minH:600,required:false},
+      {key:"vertical_916",   group:"image",label:"Vertical (Shorts)",ratio:"9:16",w:1080,h:1920,minW:600,minH:1067,required:false},
       {key:"logo_square",    group:"logo", label:"Square logo",    ratio:"1:1",   w:1200,h:1200,minW:144,minH:144,required:true}]}
 };
 /* Below this fraction of the source surviving, a crop is destroying the
@@ -256,7 +262,7 @@ const MODE_HINT = {
 };
 
 const S = { camp:"rda", which:"detect", mode:"auto", pad:"auto", fmt:"auto", noup:false,
-            files:[], outs:[], busy:false };
+            files:[], outs:[], busy:false, dirHandle:null };
 const $ = s => document.querySelector(s);
 const el = (t,c,x) => { const n=document.createElement(t); if(c)n.className=c; if(x!=null)n.textContent=x; return n; };
 
@@ -340,12 +346,54 @@ drop.addEventListener("drop", async e=>{
 drop.onclick = e => { if(e.target.tagName!=="BUTTON") $("#fileInput").click(); };
 drop.onkeydown = e => { if(e.key==="Enter"||e.key===" "){e.preventDefault();$("#fileInput").click();} };
 $("#pickFiles").onclick = e => { e.stopPropagation(); $("#fileInput").click(); };
-$("#pickFolder").onclick = e => { e.stopPropagation(); $("#dirInput").click(); };
+/* Chrome and Edge can hand back a WRITABLE folder handle, which is the only way
+   a page can put the results next to the originals instead of in Downloads.
+   Everything else falls back to the read-only folder input. */
+const CAN_WRITE_BACK = typeof window.showDirectoryPicker === "function";
+$("#fsnote").hidden = !CAN_WRITE_BACK;
+$("#pickFolder").onclick = async e => {
+  e.stopPropagation();
+  if(!CAN_WRITE_BACK){ $("#dirInput").click(); return; }
+  let dir;
+  try{ dir = await window.showDirectoryPicker({mode:"readwrite"}); }
+  catch(err){ return; }                        /* the user cancelled */
+  S.dirHandle = dir;
+  const files=[];
+  for await (const h of dir.values()) if(h.kind==="file") files.push(await h.getFile());
+  await addFiles(files);
+  $("#status").textContent = 'folder "'+dir.name+'" opened, results can be saved back into it';
+  paintSources();
+};
+
+/* Writes into <chosen folder>/google-ready/<asset>_<size>/, exactly like the CLI.
+   Nothing is written until this button is pressed. */
+$("#saveDir").onclick = async () => {
+  if(!S.dirHandle || !S.outs.length) return;
+  $("#saveDir").disabled = true;
+  let n = 0;
+  try{
+    const root = await S.dirHandle.getDirectoryHandle("google-ready", {create:true});
+    for(const o of S.outs){
+      const sub = await root.getDirectoryHandle(o.folder, {create:true});
+      const fh  = await sub.getFileHandle(o.name, {create:true});
+      const w   = await fh.createWritable();
+      await w.write(o.blob);
+      await w.close();
+      n++;
+      $("#status").textContent = "saved "+n+" / "+S.outs.length;
+    }
+    $("#status").textContent = n+' file(s) written to '+S.dirHandle.name+"/google-ready/";
+  }catch(err){
+    $("#status").textContent = "could not write to that folder: "+(err && err.message || err);
+  }
+  $("#saveDir").disabled = false;
+};
 $("#fileInput").onchange = e => { addFiles([...e.target.files]); e.target.value=""; };
 $("#dirInput").onchange  = e => { addFiles([...e.target.files]); e.target.value=""; };
 $("#clear").onclick = () => {
   for(const o of S.outs) URL.revokeObjectURL(o.url);
-  S.files=[]; S.outs=[]; paintSources(); paintOuts();
+  S.files=[]; S.outs=[]; S.dirHandle=null;
+  $("#saveDir").hidden=true; paintSources(); paintOuts();
 };
 
 /* ----------------------------------------------------------- verdict ---- */
@@ -499,6 +547,7 @@ $("#go").onclick = async () => {
   p.hidden=true;
   $("#status").textContent=jobs.length+" files ready, and nothing left this machine";
   S.busy=false; $("#go").disabled=false; $("#zip").disabled=false;
+  $("#saveDir").hidden = !S.dirHandle; $("#saveDir").disabled = !S.dirHandle;
   paintOuts(); paintSources();
 };
 

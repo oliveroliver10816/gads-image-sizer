@@ -95,11 +95,12 @@ def main():
     ok(code == 0, f"default run failed:\n{out}")
     outdir = src / "google-ready"
     w = written(outdir)
-    ok(len(w) == 10, f"4 image files x 2 assets + 1 logo x 2 assets = 10, got {len(w)}")
+    ok(len(w) == 14, f"4 image files x 3 assets + 1 logo x 2 assets = 14, got {len(w)}")
+    WANT = {"horizontal": (1200, 628), "square": (1200, 1200), "vertical": (900, 1600),
+            "logo_square": (1200, 1200), "logo_horizontal": (1200, 300)}
     for name, size in w.items():
-        want = (1200, 628) if "horizontal_" in name and "logo" not in name else \
-               (1200, 300) if "logo_horizontal" in name else (1200, 1200)
-        ok(size == want, f"{name} is {size}, expected {want}")
+        key = name.rsplit("__", 1)[1].rsplit("_", 1)[0]
+        ok(size == WANT[key], f"{name} is {size}, expected {WANT[key]}")
     for p in outdir.rglob("*.*"):
         ok(p.stat().st_size <= G.MAX_FILE_BYTES, f"{p.name} is over the 5120 KB ceiling")
         ok(p.suffix in (".png", ".jpg"), f"{p.name} is not a png or jpg")
@@ -111,13 +112,15 @@ def main():
     # one folder per asset slot, which is what Editor's picker wants
     folders = sorted(p.name for p in outdir.iterdir() if p.is_dir())
     ok(folders == ["horizontal_1200x628", "logo_horizontal_1200x300",
-                   "logo_square_1200x1200", "square_1200x1200"],
+                   "logo_square_1200x1200", "square_1200x1200", "vertical_900x1600"],
        f"asset folders are wrong: {folders}")
+    ok(w.get("referrer-analysis__vertical_900x1600.png") == (900, 1600),
+       "the responsive-display 9:16 vertical was not produced")
 
     # ---- rerunning must not eat its own output ------------------------
     code, out = run(str(src), "--recursive", cwd=tmp)
     ok(code == 0, "recursive rerun failed")
-    ok(len(written(outdir)) == 10, "a recursive rerun reprocessed its own output")
+    ok(len(written(outdir)) == 14, "a recursive rerun reprocessed its own output")
 
     # ---- performance max, no upscale ----------------------------------
     shutil.rmtree(outdir)
@@ -125,6 +128,8 @@ def main():
     ok(code == 0, f"pmax run failed:\n{out}")
     w = written(outdir)
     ok(any(s == (960, 1200) for s in w.values()), "no 4:5 vertical was produced for pmax")
+    ok(not any(s == (900, 1600) or s == (1080, 1920) for s in w.values()),
+       "Performance Max produced a 9:16 image, which it has no slot for")
     ok(w.get("already-valid__horizontal_1200x628.png") == (1200, 628),
        "an already-correct file did not come through untouched in size")
     # Under Auto a 1.91:1 source lands on a blurred bed at native scale, so the

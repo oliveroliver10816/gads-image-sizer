@@ -143,6 +143,37 @@ CONTRAST = """
 """
 
 
+# A stand-in for a real directory handle.  showDirectoryPicker cannot be driven
+# from a test, but everything after it can, and that is where the file writing
+# lives.
+SAVE_TO_FOLDER = """
+async () => {
+  const written = {};
+  const makeDir = (path) => ({
+    kind: "directory", name: path.split("/").pop(),
+    async getDirectoryHandle(n, o) { if (!o || !o.create) throw new Error("no create"); return makeDir(path + "/" + n); },
+    async getFileHandle(n, o) {
+      if (!o || !o.create) throw new Error("no create");
+      const full = path + "/" + n;
+      return { kind: "file", name: n, async createWritable() {
+        return { async write(blob) { written[full] = blob.size; }, async close() {} };
+      } };
+    }
+  });
+  const root = makeDir("MyPictures");
+  root.name = "MyPictures";
+  window.__t.S.dirHandle = root;
+  document.querySelector("#saveDir").hidden = false;
+  document.querySelector("#saveDir").disabled = false;
+  document.querySelector("#saveDir").click();
+  for (let i = 0; i < 200; i++) {
+    await new Promise(r => setTimeout(r, 25));
+    if (Object.keys(written).length === window.__t.S.outs.length) break;
+  }
+  return { written, status: document.querySelector("#status").textContent };
+}
+"""
+
 def run():
     make_fixtures()
     payload = []
@@ -188,8 +219,8 @@ def run():
                              timeout=120000)
         outs = pg.evaluate(READ_OUTS)
 
-        # 5 image files x 2 RDA image assets + 1 logo x 2 RDA logo assets
-        ok(len(outs) == 12, f"responsive display should produce 12 files, got {len(outs)}")
+        # 5 image files x 3 RDA image assets + 1 logo x 2 RDA logo assets
+        ok(len(outs) == 17, f"responsive display should produce 17 files, got {len(outs)}")
         for o in outs:
             ok(o["aw"] == o["tw"] and o["ah"] == o["th"],
                f'{o["name"]}: asked for {o["tw"]}x{o["th"]}, the actual file is {o["aw"]}x{o["ah"]}')
@@ -201,8 +232,9 @@ def run():
         ok(("brand-logo.png", "logo_horizontal") in made, "no 4:1 logo was made from brand-logo.png")
         ok(("brand-logo.png", "horizontal") not in made,
            "brand-logo.png should not have produced an image asset under Detect")
-        ok(all(o["key"] != "vertical" for o in outs),
-           "a responsive display run produced a vertical asset, which does not exist")
+        rverts = [o for o in outs if o["key"] == "vertical"]
+        ok(len(rverts) == 5 and all((o["aw"], o["ah"]) == (900, 1600) for o in rverts),
+           "the responsive-display 9:16 vertical (900x1600) was not produced for every image")
         blank = pg.evaluate("() => [window.__t.blankFraction(1122,1402,1200,628,'pad'),"
                             "window.__t.blankFraction(1122,1402,1200,628,'blur'),"
                             "window.__t.blankFraction(600,600,1200,300,'pad')]")
@@ -210,7 +242,7 @@ def run():
            f"blank-space maths disagrees with the CLI: {blank}")
 
         soft = [o for o in outs if o["src"] == "tiny.png" and o["soft"]]
-        ok(len(soft) == 2, f"tiny.png should be flagged soft on both assets, got {len(soft)}")
+        ok(len(soft) == 3, f"tiny.png should be flagged soft on all three assets, got {len(soft)}")
 
         # the portrait creative must not be silently cropped to a letterbox
         horiz = next(o for o in outs if o["src"] == "referrer-analysis.png" and o["key"] == "horizontal")
@@ -236,6 +268,17 @@ def run():
         ok(any("về" in n for n in zf.namelist()),
            "the non-ASCII filename did not survive the ZIP")
 
+        # ---- writing back into the chosen folder ----------------------
+        res = pg.evaluate(SAVE_TO_FOLDER)
+        w = res["written"]
+        ok(len(w) == len(outs), f"saved {len(w)} files to the folder, expected {len(outs)}")
+        ok(all(k.startswith("MyPictures/google-ready/") for k in w),
+           f"files were not written into <folder>/google-ready/: {list(w)[:3]}")
+        ok(any("/google-ready/logo_horizontal_1200x300/" in k for k in w),
+           "the folder write did not create one subfolder per asset slot")
+        ok(all(v > 0 for v in w.values()), "a zero-byte file was written")
+        ok("google-ready" in res["status"], f'status line after saving reads "{res["status"]}"')
+
         # ---- performance max adds the vertical ------------------------
         pg.evaluate("() => [...document.querySelectorAll('#camp button')]"
                     ".find(b => b.textContent.includes('Performance Max')).click()")
@@ -249,6 +292,18 @@ def run():
         ok(len(vert) == 5, f"Performance Max should make 5 vertical images, got {len(vert)}")
         ok(all((o["aw"], o["ah"]) == (960, 1200) for o in vert),
            "a Performance Max vertical is not 960x1200")
+        ok(all(o["key"] != "vertical_916" for o in pouts),
+           "Performance Max produced a 9:16 image, which it has no slot for")
+
+        # ---- demand gen carries both verticals ------------------------
+        pg.evaluate("() => [...document.querySelectorAll('#camp button')]"
+                    ".find(b => b.textContent.includes('Demand Gen')).click()")
+        pg.click("#go")
+        pg.wait_for_function("() => !window.__t.S.busy && window.__t.S.outs.length > 0", timeout=120000)
+        douts = pg.evaluate(READ_OUTS)
+        sizes = {(o["key"], o["aw"], o["ah"]) for o in douts}
+        ok(("vertical", 960, 1200) in sizes, "Demand Gen is missing the 4:5 vertical")
+        ok(("vertical_916", 1080, 1920) in sizes, "Demand Gen is missing the 9:16 Shorts vertical")
 
         # ---- contrast + errors ---------------------------------------
         c = pg.evaluate(CONTRAST)

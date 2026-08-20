@@ -19,6 +19,7 @@ Every number here was read from Google Ads Help on 20 August 2026 and is stored 
 |---|---|---|---|---|---|
 | **Responsive Display** | Horizontal image | 1.91:1 | 1200 × 628 | 600 × 314 | yes |
 | | Square image | 1:1 | 1200 × 1200 | 300 × 300 | yes |
+| | Vertical image | 9:16 | 900 × 1600 | 600 × 1067 | no |
 | | Square logo | 1:1 | 1200 × 1200 | 128 × 128 | no |
 | | Horizontal logo | 4:1 | 1200 × 300 | 512 × 128 | no |
 | **Performance Max** | Horizontal image | 1.91:1 | 1200 × 628 | 600 × 314 | yes |
@@ -29,14 +30,28 @@ Every number here was read from Google Ads Help on 20 August 2026 and is stored 
 | **Demand Gen** | Horizontal image | 1.91:1 | 1200 × 628 | 600 × 314 | yes |
 | | Square image | 1:1 | 1200 × 1200 | 300 × 300 | yes |
 | | Vertical image | 4:5 | 960 × 1200 | 480 × 600 | no |
+| | Vertical image (Shorts) | 9:16 | 1080 × 1920 | 600 × 1067 | no |
 | | Square logo | 1:1 | 1200 × 1200 | 144 × 144 | yes |
 
-Max file size **5120 KB**, **.jpg and .png only**, in all three.
+Max file size **5120 KB**; upload **.jpg or .png**.
 
-**A responsive display ad has no vertical image slot.** A portrait file gets
-*"Invalid Image. To post, use a different image."* and the ad fails to post while the campaign
-and ad group go up without it. **9:16 is not an image ratio in any campaign type** — it is a video
-ratio. The vertical *image* is 4:5.
+**"Vertical" is a different ratio in every campaign type.** Responsive display means **9:16**,
+Performance Max means **4:5**, Demand Gen takes **both**. A vertical asset built for one is the
+wrong file for another — feed a 4:5 image to a responsive display ad and you get
+*"Invalid Image. To post, use a different image."*, and the ad fails to post while the campaign and
+ad group go up without it.
+
+Two places where Google contradicts itself, both handled here:
+
+- The responsive-display **vertical** is listed on the
+  [best-practices page](https://support.google.com/google-ads/answer/9823397) (9:16, 900 × 1600,
+  minimum 0 images) and is **absent** from the
+  [specs page](https://support.google.com/google-ads/answer/17090561). It is optional either way.
+- The responsive-display **square** is 600 × 600 on the specs page and 1200 × 1200 on two others.
+  Recommended is not a ceiling, so this writes 1200 × 1200.
+
+Google publishes **no ratio tolerance** anywhere, so always output exact pixel dimensions rather
+than something close.
 
 ## Command line
 
