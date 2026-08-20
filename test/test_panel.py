@@ -14,7 +14,9 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "test" / "browser-fixtures"
-PAGE = "file://" + str(ROOT / "index.html")
+import os
+BASE = os.environ.get("SIZER_BASE", "file://" + str(ROOT) + "/")
+PAGE = BASE + "index.html"
 
 fails, checks = [], 0
 

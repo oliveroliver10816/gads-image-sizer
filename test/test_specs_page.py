@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """QA on the reference page: contrast, overflow, dead links, console errors."""
-import re, sys
+import os, re, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -23,7 +23,7 @@ with sync_playwright() as pw:
         pg = b.new_page(viewport={"width": 1680, "height": 1000})
         pg.on("console", lambda m: errors.append(f"{m.type}: {m.text}") if m.type == "error" else None)
         pg.on("pageerror", lambda e: errors.append(str(e)))
-        pg.goto("file://" + str(ROOT / page_name))
+        pg.goto(os.environ.get("SIZER_BASE", "file://" + str(ROOT) + "/") + page_name)
         pg.wait_for_load_state("networkidle")
         c = pg.evaluate(CONTRAST)
         ok(c["examined"] > 25, f'{page_name}: contrast walker examined only {c["examined"]} elements')
@@ -39,7 +39,11 @@ with sync_playwright() as pw:
         # internal links must resolve to a file that exists
         for href in pg.eval_on_selector_all("a[href]", "els => els.map(e => e.getAttribute('href'))"):
             if href.startswith("http") or href.startswith("#"): continue
-            ok((ROOT / href).exists(), f"{page_name} links to missing {href}")
+            if os.environ.get("SIZER_BASE", "").startswith("http"):
+                st = pg.request.get(os.environ["SIZER_BASE"] + href).status
+                ok(st == 200, f"{page_name} links to {href} which returns {st}")
+            else:
+                ok((ROOT / href).exists(), f"{page_name} links to missing {href}")
         pg.screenshot(path=str(ROOT / "test" / page_name.replace(".html", "-full.png")), full_page=True)
         pg.close()
     ok(not errors, "console errors: " + "; ".join(errors[:5]))
